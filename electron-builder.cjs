@@ -18,6 +18,19 @@ if (process.env.R2_RELEASES_PUBLIC_URL) {
   publish.unshift({ provider: 'generic', url: process.env.R2_RELEASES_PUBLIC_URL })
 }
 
+function azureSignOptions() {
+  const {
+    AZURE_PUBLISHER_NAME: publisherName,
+    AZURE_TRUSTED_SIGNING_ENDPOINT: endpoint,
+    AZURE_CODE_SIGNING_ACCOUNT_NAME: codeSigningAccountName,
+    AZURE_CERT_PROFILE_NAME: certificateProfileName,
+  } = process.env
+  if (!publisherName || !endpoint || !codeSigningAccountName || !certificateProfileName) {
+    return undefined
+  }
+  return { publisherName, endpoint, codeSigningAccountName, certificateProfileName }
+}
+
 /** @type {import('electron-builder').Configuration} */
 module.exports = {
   appId: 'com.novagitx.app',
@@ -80,19 +93,13 @@ module.exports = {
     icon: 'build/icon.ico',
     artifactName: '${productName}-${version}-${arch}-win.${ext}',
     target: [{ target: 'nsis', arch: ['x64', 'arm64'] }],
-    // Authenticode signing. Stays inert (unsigned build, no error) until a cert is
-    // supplied via env — set CSC_LINK (path/base64 of a .pfx) and
-    // CSC_KEY_PASSWORD in CI to produce signed EXEs and avoid SmartScreen
-    // warnings. An EV cert gives instant reputation. electron-builder reads
-    // CSC_LINK / CSC_KEY_PASSWORD itself (path, URL or base64), so the cert is
-    // not repeated here — certificateFile expects a path and would break on a
-    // base64 value.
-    signtoolOptions: process.env.CSC_LINK
-      ? {
-          signingHashAlgorithms: ['sha256'],
-          rfc3161TimeStampServer: 'http://timestamp.digicert.com',
-        }
-      : undefined,
+    // Authenticode signing via Azure Trusted Signing. Stays inert (unsigned
+    // build, no error) unless all four AZURE_* config values are set — see
+    // azureSignOptions() above. CI enforces them in a pre-publish check.
+    // electron-builder authenticates to Entra ID itself from AZURE_TENANT_ID,
+    // AZURE_CLIENT_ID and AZURE_CLIENT_SECRET. CSC_LINK / signtool is
+    // deliberately not used on Windows; CSC_LINK is for the mac job only.
+    azureSignOptions: azureSignOptions(),
   },
 
   nsis: {
