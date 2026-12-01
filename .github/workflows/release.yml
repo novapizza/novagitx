@@ -97,6 +97,30 @@ jobs:
         env:
           NODE_OPTIONS: --max-old-space-size=4096
 
+      - name: Check Azure signing secrets
+        # electron-builder.cjs silently skips signing when config is missing;
+        # fail here instead of publishing an unsigned installer.
+        shell: bash
+        run: |
+          missing=0
+          for v in AZURE_TENANT_ID AZURE_CLIENT_ID AZURE_CLIENT_SECRET \
+                   AZURE_PUBLISHER_NAME AZURE_TRUSTED_SIGNING_ENDPOINT \
+                   AZURE_CODE_SIGNING_ACCOUNT_NAME AZURE_CERT_PROFILE_NAME; do
+            if [ -z "${!v}" ]; then
+              echo "::error::Secret $v is missing or empty"
+              missing=1
+            fi
+          done
+          exit $missing
+        env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_PUBLISHER_NAME: ${{ secrets.AZURE_PUBLISHER_NAME }}
+          AZURE_TRUSTED_SIGNING_ENDPOINT: ${{ secrets.AZURE_TRUSTED_SIGNING_ENDPOINT }}
+          AZURE_CODE_SIGNING_ACCOUNT_NAME: ${{ secrets.AZURE_CODE_SIGNING_ACCOUNT_NAME }}
+          AZURE_CERT_PROFILE_NAME: ${{ secrets.AZURE_CERT_PROFILE_NAME }}
+
       - name: Publish Windows
         run: npx electron-builder --win --publish always --config electron-builder.cjs
         env:
@@ -107,11 +131,19 @@ jobs:
           R2_RELEASES_PUBLIC_URL: ${{ secrets.R2_RELEASES_PUBLIC_URL }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-          # ── Authenticode signing (optional) ────────────────────
-          # Leave both secrets unset to ship an unsigned installer.
-          CSC_LINK: ${{ secrets.CSC_LINK }}
-          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
-          CSC_FOR_PULL_REQUEST: false
+          # ── Azure auth for Trusted Signing ─────────────────────
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+
+          # Azure Trusted Signing config — read by electron-builder.cjs via
+          # process.env. All four must be present for the sign step to engage;
+          # the "Check Azure signing secrets" step fails the job if any are
+          # missing, so a release never falls back to an unsigned installer.
+          AZURE_PUBLISHER_NAME: ${{ secrets.AZURE_PUBLISHER_NAME }}
+          AZURE_TRUSTED_SIGNING_ENDPOINT: ${{ secrets.AZURE_TRUSTED_SIGNING_ENDPOINT }}
+          AZURE_CODE_SIGNING_ACCOUNT_NAME: ${{ secrets.AZURE_CODE_SIGNING_ACCOUNT_NAME }}
+          AZURE_CERT_PROFILE_NAME: ${{ secrets.AZURE_CERT_PROFILE_NAME }}
 
   prune:
     # Delete stale release artifacts once the new version is published, keeping
