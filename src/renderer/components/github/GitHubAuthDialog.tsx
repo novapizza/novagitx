@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Github, Copy, Check, ExternalLink, Loader2 } from 'lucide-react'
+import { Copy, Check, ExternalLink, LoaderCircle } from 'lucide-react'
 import {
-  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from '@/components/ui/dialog'
+import { Icon } from '@/components/nova/Icon'
+import { MessageBox, Wait } from '@/components/nova/Feedback'
+import { ACCENT_BUTTON, BUTTON } from '@/components/nova/button-classes'
 import { githubApi } from '@/api/github'
-import { toast } from '@/hooks/use-toast'
+import { toast } from '@/lib/toast'
 import { describeGitError } from '@/lib/gitError'
 import type { DeviceCodeResponse, AuthStatus } from '@/types/github'
 
@@ -15,7 +18,7 @@ interface Props {
 }
 
 /**
- * OAuth Device Flow dialog. Adds a new account on success — existing accounts are
+ * OAuth Device Flow dialog. Adds a new account on success; existing accounts are
  * untouched, so this doubles as the "Add account" entry point.
  */
 export function GitHubAuthDialog({ open, onClose }: Props) {
@@ -28,7 +31,7 @@ export function GitHubAuthDialog({ open, onClose }: Props) {
 
   // onClose is passed as an inline arrow by callers, so its identity changes on
   // every parent render. Keep it in a ref so the auth effect below depends only on
-  // `open` — otherwise a parent re-render (the repo view polls every few seconds)
+  // `open`. Otherwise a parent re-render (the repo view polls every few seconds)
   // would tear down the in-flight poll and request a fresh device code, abandoning
   // the code the user just authorized ("Waiting for authorization…" forever).
   const onCloseRef = useRef(onClose)
@@ -55,14 +58,14 @@ export function GitHubAuthDialog({ open, onClose }: Props) {
       .then((account) => {
         if (cancelled || !account) return
         qc.invalidateQueries({ queryKey: ['gh', 'accounts'] })
-        toast({ title: 'Signed in to GitHub', description: `@${account.login}` })
+        toast(`Signed in to GitHub as @${account.login}`)
         onCloseRef.current()
       })
       .catch((err) => {
         if (cancelled) return
         setStarting(false)
-        const { title, description } = describeGitError(err)
-        toast({ variant: 'destructive', title, description })
+        const { description } = describeGitError(err)
+        toast("Couldn't sign in to GitHub", { kind: 'error', detail: description })
         onCloseRef.current()
       })
 
@@ -87,59 +90,50 @@ export function GitHubAuthDialog({ open, onClose }: Props) {
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose() }}>
-      <DialogContent className="sm:max-w-[420px]">
+      <DialogContent className="max-w-[min(420px,calc(100vw-32px))]">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Github className="size-4" />
-            Sign in to GitHub
-          </DialogTitle>
+          <DialogTitle>Sign in to GitHub</DialogTitle>
+          {device && !starting && (
+            <DialogDescription>
+              Enter this code at{' '}
+              <span
+                role="link"
+                tabIndex={0}
+                onClick={openVerify}
+                onKeyDown={(e) => { if (e.key === 'Enter') openVerify() }}
+                className="text-fg underline decoration-line-strong hover:decoration-fg cursor-pointer"
+              >
+                github.com/login/device
+              </span>{' '}
+              to let NovaGitX use your account. This window updates when you approve.
+            </DialogDescription>
+          )}
         </DialogHeader>
 
         {starting || !device ? (
-          <div className="flex items-center gap-2 py-8 justify-center text-[13px] text-muted-foreground">
-            <Loader2 className="size-4 animate-spin" /> Requesting device code…
-          </div>
+          <Wait label="Requesting a code…" />
         ) : (
-          <div className="flex flex-col gap-4 pt-1">
-            <p className="text-[12.5px] text-muted-foreground leading-relaxed">
-              Enter this code at <span className="font-mono text-foreground">github.com/login/device</span> to
-              authorize NovaGitX. The window will update automatically once you approve.
-            </p>
-
-            <div className="flex items-center justify-center gap-2">
-              <code className="text-[22px] font-mono tracking-[0.25em] px-4 py-2 rounded-md bg-muted border border-border select-all">
+          <>
+            <div className="rounded-lg bg-toolbar border border-line py-4 flex items-center justify-center">
+              <code className="font-mono text-[21px] font-semibold tracking-[0.2em] text-fg select-text">
                 {device.userCode}
               </code>
-              <button
-                onClick={copyCode}
-                title="Copy code"
-                className="h-9 w-9 flex items-center justify-center rounded-md border border-border hover:bg-muted transition-colors"
-              >
-                {copied ? <Check className="size-4 text-green-500" /> : <Copy className="size-4" />}
-              </button>
             </div>
-
-            <button
-              onClick={openVerify}
-              className="flex items-center justify-center gap-2 h-9 rounded-md bg-primary text-primary-foreground text-[12.5px] font-medium hover:bg-primary/90 transition-colors"
-            >
-              <ExternalLink className="size-3.5" />
-              Open github.com/login/device
-            </button>
-
-            <div className="flex items-center gap-2 text-[12px] text-muted-foreground min-h-[20px]">
-              {statusLine(status)}
-            </div>
-          </div>
+            <StatusLine status={status} />
+          </>
         )}
 
         <DialogFooter>
-          <button
-            type="button"
-            onClick={onClose}
-            className="h-8 px-4 rounded-md text-[12px] text-muted-foreground hover:bg-muted transition-colors"
-          >
+          <button type="button" onClick={onClose} className={BUTTON}>
             Cancel
+          </button>
+          <button type="button" onClick={copyCode} disabled={!device || starting} className={BUTTON}>
+            <Icon icon={copied ? Check : Copy} size={16} />
+            {copied ? 'Copied' : 'Copy code'}
+          </button>
+          <button type="button" onClick={openVerify} disabled={!device || starting} className={`${ACCENT_BUTTON} enabled:cursor-pointer`}>
+            <Icon icon={ExternalLink} size={16} />
+            Open GitHub
           </button>
         </DialogFooter>
       </DialogContent>
@@ -147,20 +141,25 @@ export function GitHubAuthDialog({ open, onClose }: Props) {
   )
 }
 
-function statusLine(status: AuthStatus | null) {
+function StatusLine({ status }: { status: AuthStatus | null }) {
   switch (status?.kind) {
-    case 'pending':
-    case 'slow_down':
-      return (<><Loader2 className="size-3.5 animate-spin" /> Waiting for authorization…</>)
     case 'authorized':
-      return (<><Check className="size-3.5 text-green-500" /> Authorized — signing in…</>)
+      return (
+        <p className="flex items-center gap-2 text-xs font-medium text-fg-secondary">
+          <Icon icon={Check} size={14} className="text-success-text" /> Authorized, signing in…
+        </p>
+      )
     case 'expired':
-      return <span className="text-destructive">Code expired. Close and try again.</span>
+      return <MessageBox kind="error" title="The code expired" detail="Cancel and sign in again." />
     case 'denied':
-      return <span className="text-destructive">Authorization was denied.</span>
+      return <MessageBox kind="error" title="Authorization denied" />
     case 'error':
-      return <span className="text-destructive">{status.message}</span>
+      return <MessageBox kind="error" title="Couldn't sign in" detail={status.message} />
     default:
-      return (<><Loader2 className="size-3.5 animate-spin" /> Waiting for authorization…</>)
+      return (
+        <p className="flex items-center gap-2 text-xs font-medium text-fg-secondary">
+          <Icon icon={LoaderCircle} size={14} className="animate-spin" /> Waiting for authorization…
+        </p>
+      )
   }
 }

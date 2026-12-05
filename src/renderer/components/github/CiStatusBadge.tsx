@@ -1,6 +1,6 @@
-import { CheckCircle2, XCircle, CircleDot, AlertCircle } from 'lucide-react'
+import { CircleCheck, CircleX, LoaderCircle, CircleAlert } from 'lucide-react'
 import { useCommitStatus } from '@/hooks/useGitHub'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Icon } from '@/components/nova/Icon'
 
 interface Props {
   owner: string | null
@@ -9,31 +9,30 @@ interface Props {
   enabled: boolean
 }
 
-/** Inline CI status dot for a commit row. Renders nothing until a state is known. */
+/** A commit row's CI status: a bare 14px status tag in its status colour
+ *  (Nova › Badges and tags), named by its tooltip. A click opens the checks
+ *  on GitHub, a web page, so it shows the pointing hand. Renders nothing
+ *  until a state is known. */
 export function CiStatusBadge({ owner, repo, sha, enabled }: Props) {
   const { data } = useCommitStatus(owner, repo, sha, enabled)
   if (!data || data.state === 'none') return null
 
   const meta = {
-    success: { Icon: CheckCircle2, cls: 'text-green-500', label: 'All checks passed' },
-    failure: { Icon: XCircle, cls: 'text-red-500', label: 'Some checks failed' },
-    pending: { Icon: CircleDot, cls: 'text-yellow-500 animate-pulse', label: 'Checks running' },
-    error: { Icon: AlertCircle, cls: 'text-red-500', label: 'Checks errored' },
+    success: { icon: CircleCheck, cls: 'text-success-text', tip: 'Passed' },
+    failure: { icon: CircleX, cls: 'text-danger-text', tip: 'Failed' },
+    pending: { icon: LoaderCircle, cls: 'text-fg-secondary animate-spin', tip: 'Running' },
+    error: { icon: CircleAlert, cls: 'text-danger-text', tip: 'Error' },
   }[data.state]
   if (!meta) return null
-  const { Icon, cls, label } = meta
 
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <button
-          onClick={(e) => { e.stopPropagation(); if (data.htmlUrl) window.appOS.openExternal(data.htmlUrl) }}
-          className="shrink-0 mr-1 flex items-center"
-        >
-          <Icon className={`size-3.5 ${cls}`} />
-        </button>
-      </TooltipTrigger>
-      <TooltipContent side="right" className="text-[11px] px-2 py-1">{label}</TooltipContent>
-    </Tooltip>
+    <button
+      onClick={(e) => { e.stopPropagation(); if (data.htmlUrl) window.appOS.openExternal(data.htmlUrl) }}
+      className="shrink-0 mr-2 flex items-center cursor-pointer"
+      data-tip={meta.tip}
+      aria-label={`Checks: ${meta.tip}`}
+    >
+      <Icon icon={meta.icon} size={14} className={meta.cls} />
+    </button>
   )
 }

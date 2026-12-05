@@ -5,12 +5,14 @@ interface ThemeContextValue {
   mode: ThemeMode
   isDark: boolean
   setMode: (m: ThemeMode) => void
+  toggle: () => void
 }
 
 export const ThemeContext = createContext<ThemeContextValue>({
-  mode: 'system',
-  isDark: false,
+  mode: 'dark',
+  isDark: true,
   setMode: () => {},
+  toggle: () => {},
 })
 
 export function useThemeContext() {

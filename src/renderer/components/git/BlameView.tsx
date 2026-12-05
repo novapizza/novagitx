@@ -1,7 +1,11 @@
 import { useState } from 'react'
-import { X, GitCommit } from 'lucide-react'
+import { X, FileX } from 'lucide-react'
 import { useBlame } from '@/hooks/useRepo'
-import { hashColor } from '@/types/git'
+import { Icon } from '@/components/nova/Icon'
+import { MessageBox, Wait } from '@/components/nova/Feedback'
+import { ICON_BUTTON } from '@/components/nova/button-classes'
+import { DIFF_BODY, DIFF_GUTTER } from './diffLook'
+import { fullDate } from '@/lib/dates'
 
 const GUTTER_MIN = 120
 const GUTTER_MAX = 480
@@ -15,6 +19,8 @@ interface BlameViewProps {
   onSelectCommit?: (hash: string) => void
 }
 
+/** A file's blame, in the details panel's right pane: who last changed
+ *  each line, in the diff look (diffLook.ts). */
 export function BlameView({ repoPath, filePath, commitHash, onClose, onSelectCommit }: BlameViewProps) {
   const { data: lines = [], isLoading, error } = useBlame(repoPath, filePath, commitHash)
   const [gutterWidth, setGutterWidth] = useState(GUTTER_DEFAULT)
@@ -45,36 +51,32 @@ export function BlameView({ repoPath, filePath, commitHash, onClose, onSelectCom
   }
 
   return (
-    <div className="flex flex-col h-full overflow-hidden bg-window border-l border-border">
-      <div className="h-9 border-b border-border flex items-center gap-2 px-3 shrink-0 bg-titlebar/60">
-        <GitCommit className="size-3.5 text-primary shrink-0" />
-        <span className="text-[12px] font-semibold truncate flex-1">Blame — {filePath.split('/').pop()}</span>
-        <button onClick={onClose} className="text-muted-foreground hover:text-foreground transition-colors">
-          <X className="size-3.5" />
+    <div className="flex flex-col h-full min-w-0 overflow-hidden bg-content">
+      <div className="shrink-0 h-10 px-2.5 border-b border-line bg-toolbar flex items-center gap-3">
+        <span className="shrink-0 text-xs font-semibold text-fg">Blame</span>
+        <span className="flex-1 min-w-0 truncate font-mono text-[11px] text-fg-secondary">{filePath}</span>
+        <button onClick={onClose} className={ICON_BUTTON} data-tip="Close" aria-label="Close blame">
+          <Icon icon={X} size={16} />
         </button>
       </div>
 
-      {isLoading && (
-        <div className="flex items-center justify-center flex-1 text-muted-foreground text-[12px]">
-          Loading blame…
-        </div>
-      )}
+      {isLoading && <Wait label="Loading blame…" className="flex-1" />}
 
       {!isLoading && error && (
-        <div className="flex flex-col items-center justify-center flex-1 gap-1 px-6 text-center">
-          <span className="text-[12px] text-foreground/80">Couldn't load blame for this file</span>
-          <span className="text-[11px] text-muted-foreground/70">
-            {error instanceof Error ? error.message : 'The file may not exist at this commit.'}
-          </span>
+        <div className="flex-1 p-3">
+          <MessageBox
+            kind="error"
+            title="Couldn't load blame for this file"
+            detail={error instanceof Error ? error.message : 'The file may not exist at this commit.'}
+          />
         </div>
       )}
 
       {!isLoading && !error && lines.length === 0 && (
-        <div className="flex flex-col items-center justify-center flex-1 gap-1 px-6 text-center">
-          <span className="text-[12px] text-foreground/80">Nothing to blame</span>
-          <span className="text-[11px] text-muted-foreground/70">
-            This file doesn't exist at the selected commit, or it is empty.
-          </span>
+        <div className="flex-1 flex flex-col items-center justify-center gap-2 px-6 text-center">
+          <Icon icon={FileX} size={24} className="text-fg-tertiary" />
+          <p className="text-xs font-medium text-fg-secondary">Nothing to blame</p>
+          <p className="text-xs text-fg-secondary">This file doesn't exist at the selected commit, or it is empty.</p>
         </div>
       )}
 
@@ -84,61 +86,45 @@ export function BlameView({ repoPath, filePath, commitHash, onClose, onSelectCom
               content) so it stays full-height while the line list scrolls vertically. */}
           <div
             onMouseDown={startResize}
-            title="Drag to resize"
-            className="absolute top-0 bottom-0 z-10 w-1.5 -ml-0.5 cursor-col-resize hover:bg-primary/40 transition-colors"
+            aria-hidden
+            className="absolute top-0 bottom-0 z-10 w-1.5 -ml-0.5 cursor-col-resize"
             style={{ left: gutterWidth }}
           />
-          <div className="h-full overflow-auto scrollbar-mac font-mono text-[11.5px] leading-[1.55]">
-          <table className="w-full">
+          <div className={`h-full overflow-auto ${DIFF_BODY}`}>
+          <table className="w-full border-collapse">
             <tbody>
               {lines.map((line, i) => {
                 const prevHash = i > 0 ? lines[i - 1]?.hash : null
                 const isNewBlock = line.hash !== prevHash
                 const meta = blocks.get(line.hash)
-                const date = meta
-                  ? new Date(meta.authorTime * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
-                  : ''
-                const color = hashColor(line.hash)
+                const date = meta ? fullDate(meta.authorTime) : ''
 
                 return (
-                  <tr key={i} className="group hover:bg-muted/30">
+                  <tr key={i} className={`hover-overlay ${isNewBlock && i > 0 ? 'border-t border-line-subtle' : ''}`}>
                     {/* Blame gutter */}
                     <td
-                      className="select-none pr-2 pl-2 border-r border-border/40 align-top cursor-pointer"
+                      className="select-none px-2 border-r border-line-subtle align-top"
                       style={{ width: gutterWidth, minWidth: gutterWidth, maxWidth: gutterWidth }}
                       onClick={() => onSelectCommit?.(line.hash)}
                     >
-                      {isNewBlock ? (
-                        <div className="flex items-center gap-1.5 py-0.5">
-                          <span
-                            className="size-2 rounded-full shrink-0"
-                            style={{ background: color }}
-                          />
-                          <span className="text-[10.5px] text-foreground/80 font-mono flex-1 min-w-0 truncate" title={meta?.author}>
-                            {meta?.author}
-                          </span>
-                          <span className="text-[10px] text-muted-foreground/60 shrink-0">{date}</span>
+                      {isNewBlock && (
+                        <div className="flex items-center gap-2 font-sans text-[10px] font-medium">
+                          <span className="flex-1 min-w-0 truncate text-fg-secondary">{meta?.author}</span>
+                          <span className="shrink-0 text-fg-tertiary tabular-nums">{date}</span>
                         </div>
-                      ) : (
-                        <div
-                          className="w-0.5 h-full ml-1 rounded-full opacity-30"
-                          style={{ background: color }}
-                        />
                       )}
                     </td>
                     {/* Commit hash */}
                     <td
-                      className="select-none w-[52px] text-right pr-2 text-[10.5px] text-muted-foreground/60 border-r border-border/40 cursor-pointer hover:text-primary"
+                      className="select-none w-[68px] text-right pr-2 text-fg-tertiary hover:text-fg border-r border-line-subtle align-top"
                       onClick={() => onSelectCommit?.(line.hash)}
                     >
-                      {isNewBlock ? line.hash.slice(0, 7) : ''}
+                      {isNewBlock ? line.hash.slice(0, 8) : ''}
                     </td>
                     {/* Line number */}
-                    <td className="select-none w-10 text-right pr-2 text-muted-foreground/50 border-r border-border/40">
-                      {line.lineNum}
-                    </td>
+                    <td className={DIFF_GUTTER}>{line.lineNum}</td>
                     {/* Code */}
-                    <td className="pl-2 pr-4 whitespace-pre text-foreground/90">{line.text}</td>
+                    <td className="pl-2 pr-4 whitespace-pre text-fg">{line.text}</td>
                   </tr>
                 )
               })}

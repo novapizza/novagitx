@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { GitMerge } from 'lucide-react'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
+import { ACCENT_BUTTON, BUTTON } from '@/components/nova/button-classes'
+import { Select } from '@/components/nova/SettingsRows'
 
 type Strategy = 'merge' | 'no-ff' | 'squash'
 
@@ -30,60 +31,58 @@ export function MergeDialog({ open, branches, currentBranch, onConfirm, onClose,
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose() }}>
       <DialogContent className="sm:max-w-[420px]">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <GitMerge className="size-4" />
-            Merge into <span className="font-mono text-primary">{currentBranch}</span>
+          <DialogTitle>
+            Merge into <span className="font-mono">{currentBranch}</span>
           </DialogTitle>
         </DialogHeader>
-        <form onSubmit={handleSubmit} className="flex flex-col gap-3 pt-1">
+        <form onSubmit={handleSubmit} className="flex flex-col gap-3">
           <div className="flex flex-col gap-1.5">
-            <label className="text-[12px] text-muted-foreground">Branch to merge</label>
-            <select
+            <span className="text-xs font-medium text-fg-secondary">Branch to merge</span>
+            <Select
               value={branch}
-              onChange={(e) => setBranch(e.target.value)}
-              autoFocus
-              className="h-9 rounded-md border border-border bg-background px-3 text-[13px] font-mono outline-none focus:ring-1 focus:ring-primary/50"
-            >
-              <option value="">— select branch —</option>
-              {available.map((b) => <option key={b} value={b}>{b}</option>)}
-            </select>
+              onChange={setBranch}
+              options={available.map((b) => ({ value: b, label: b }))}
+              label="Branch to merge"
+              placeholder="Pick a branch"
+              className="font-mono"
+            />
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <label className="text-[12px] text-muted-foreground">Strategy</label>
-            <div className="flex flex-col gap-1.5">
+            <span className="text-xs font-medium text-fg-secondary">Strategy</span>
+            {/* Option cards (Nova › Buttons and controls): each has a hint,
+                so a segmented control would lose them. */}
+            <div role="radiogroup" aria-label="Strategy" className="grid gap-2">
               {([
                 ['merge', 'Fast-forward if possible'],
-                ['no-ff', 'Always create merge commit (--no-ff)'],
+                ['no-ff', 'Always create a merge commit (--no-ff)'],
                 ['squash', 'Squash all commits (--squash)'],
-              ] as [Strategy, string][]).map(([val, desc]) => (
-                <label key={val} className="flex items-start gap-2.5 cursor-pointer text-[12.5px]">
-                  <input
-                    type="radio"
-                    name="strategy"
-                    value={val}
-                    checked={strategy === val}
-                    onChange={() => setStrategy(val)}
-                    className="mt-0.5"
-                  />
-                  <span>
-                    <span className="font-mono text-[11.5px] text-primary">{val}</span>
-                    <span className="text-muted-foreground ml-1.5">{desc}</span>
-                  </span>
-                </label>
-              ))}
+              ] as [Strategy, string][]).map(([val, desc]) => {
+                const picked = strategy === val
+                return (
+                  <button
+                    key={val}
+                    type="button"
+                    role="radio"
+                    aria-checked={picked}
+                    onClick={() => setStrategy(val)}
+                    className={`text-left rounded-lg bg-elevated border p-2.5 ${
+                      picked ? 'ring-1 ring-inset ring-accent border-accent' : 'border-line hover:border-line-strong'
+                    }`}
+                  >
+                    <p className="font-mono text-[11px] font-semibold text-fg">{val}</p>
+                    <p className="mt-0.5 text-[10px] font-medium text-fg-secondary">{desc}</p>
+                  </button>
+                )
+              })}
             </div>
           </div>
 
-          <DialogFooter className="pt-1">
-            <button type="button" onClick={onClose} className="h-8 px-4 rounded-md text-[12px] text-muted-foreground hover:bg-muted transition-colors">
+          <DialogFooter>
+            <button type="button" onClick={onClose} className={BUTTON}>
               Cancel
             </button>
-            <button
-              type="submit"
-              disabled={!branch}
-              className="h-8 px-4 rounded-md bg-primary text-primary-foreground text-[12px] font-medium hover:bg-primary/90 transition-colors disabled:opacity-40"
-            >
+            <button type="submit" disabled={!branch} className={ACCENT_BUTTON}>
               Merge
             </button>
           </DialogFooter>

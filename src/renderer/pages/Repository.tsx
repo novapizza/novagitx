@@ -1,15 +1,11 @@
 import { useEffect, useState, useRef, useCallback, useMemo } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useShortcut } from '@/hooks/useShortcut'
-import { GitBranch, ChevronDown, Undo2 } from 'lucide-react'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
+import { LoaderCircle } from 'lucide-react'
 import { TitleBar } from '@/components/git/TitleBar'
+import { BranchBar, type MoreAction } from '@/components/git/BranchBar'
+import { BottomBar } from '@/components/nova/BottomBar'
+import { Icon } from '@/components/nova/Icon'
 import { Sidebar } from '@/components/git/Sidebar'
 import { CommitGraph } from '@/components/git/CommitGraph'
 import { buildGraphLanes } from '@/lib/graph'
@@ -22,7 +18,6 @@ import { CloneDialog } from '@/components/git/CloneDialog'
 import { MergeDialog } from '@/components/git/MergeDialog'
 import { CreateTagDialog } from '@/components/git/CreateTagDialog'
 import { RenameBranchDialog } from '@/components/git/RenameBranchDialog'
-import { LogFilter } from '@/components/git/LogFilter'
 import { RebaseDialog } from '@/components/git/RebaseDialog'
 import { RemotesDialog } from '@/components/git/RemotesDialog'
 import { ReflogPanel } from '@/components/git/ReflogPanel'
@@ -43,7 +38,7 @@ import { MailmapEditor } from '@/components/git/MailmapEditor'
 import { SparseCheckoutDialog } from '@/components/git/SparseCheckoutDialog'
 import { BisectDialog } from '@/components/git/BisectDialog'
 import { LfsDialog } from '@/components/git/LfsDialog'
-import { SettingsDialog } from '@/components/git/SettingsDialog'
+import { SettingsPage, type SettingsTab } from '@/components/git/SettingsPage'
 import { GitHubToolbar } from '@/components/github/GitHubToolbar'
 import { PullRequestsPanel } from '@/components/github/PullRequestsPanel'
 import { IssuesPanel } from '@/components/github/IssuesPanel'
@@ -153,7 +148,7 @@ export default function Repository() {
   const [bisectOpen, setBisectOpen] = useState(false)
   const [lfsOpen, setLfsOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const [settingsTab, setSettingsTab] = useState<'general' | 'github' | undefined>(undefined)
+  const [settingsTab, setSettingsTab] = useState<SettingsTab | undefined>(undefined)
   const [mergeEditorFile, setMergeEditorFile] = useState<string | null>(null)
   // GitHub
   const [ghAuthOpen, setGhAuthOpen] = useState(false)
@@ -213,7 +208,6 @@ export default function Repository() {
     commits.find((c) => c.objectId === selectedId) ??
     (pickedCommit?.objectId === selectedId ? pickedCommit : null) ??
     commits[0] ?? null
-  const hasChanges = status.length > 0
 
   const remoteNames = [...new Set(refs.remotes.map((r) => r.remote))].filter(Boolean)
   const remoteBranches = refs.remotes.map((r) => r.completeName.replace('refs/remotes/', ''))
@@ -401,180 +395,131 @@ export default function Repository() {
     branchMutations.rename.mutate({ oldName, newName })
   }
 
+  function handleMore(action: MoreAction) {
+    switch (action) {
+      case 'merge':              setMergeOpen(true); break
+      case 'rebase':             setRebaseOpen(true); break
+      case 'remotes':            setRemotesOpen(true); break
+      case 'interactive-rebase': setIRebaseOpen(true); break
+      case 'compare':            setCompareOpen(true); break
+      case 'stash':              setStashOpen(true); break
+      case 'format-patch':       setPatchOpen('format'); break
+      case 'apply-patch':        setPatchOpen('apply'); break
+      case 'submodules':         setSubmodulesOpen(true); break
+      case 'clean':              setCleanOpen(true); break
+      case 'bisect':             setBisectOpen(true); break
+      case 'lfs':                setLfsOpen(true); break
+      case 'gitignore':          setGitignoreFile('gitignore'); break
+      case 'gitattributes':      setGitignoreFile('gitattributes'); break
+      case 'mailmap':            setMailmapOpen(true); break
+      case 'worktrees':          setWorktreesOpen(true); break
+      case 'sparse':             setSparseOpen(true); break
+      case 'archive':            setArchiveOpen(true); break
+      case 'fsck':               setFsckOpen(true); break
+      case 'settings':           setSettingsOpen(true); break
+    }
+  }
+
   const branchNames = refs.branches.map((b) => b.name)
 
   if (!repoInfo) return null
 
   return (
-    <main className="h-screen overflow-hidden w-full flex items-stretch">
-      <div className="mac-window h-full w-full flex flex-col">
-        <TitleBar
+    <main className="h-screen overflow-hidden w-full flex flex-col bg-background">
+      <TitleBar
+        currentBranch={repoInfo.currentBranch}
+        onOpenPalette={() => setPaletteOpen(true)}
+        onFetch={() => remoteMutations.fetch.mutate(undefined)}
+        onPull={() => setRemoteAction('pull')}
+        onPush={() => setRemoteAction('push')}
+        onOpenRepo={async () => { const info = await gitApi.openRepo(); if (info) setRepo(info) }}
+        onCloneRepo={() => setCloneOpen(true)}
+        onBrowseGitHub={() => setGhReposOpen(true)}
+        onInitRepo={async () => { const info = await gitApi.initRepo(); if (info) setRepo(info) }}
+        onCreateBranch={() => setCreateBranch({ open: true, from: repoInfo.currentBranch ?? '' })}
+        onRenameBranch={() => { if (repoInfo.currentBranch) setRenameBranchName(repoInfo.currentBranch) }}
+        onOpenSettings={() => { setSettingsTab(undefined); setSettingsOpen((o) => !o) }}
+        settingsOpen={settingsOpen}
+        githubSlot={
+          <GitHubToolbar
+            onAddAccount={() => setGhAuthOpen(true)}
+            onManageAccounts={openManageAccounts}
+          />
+        }
+        isFetching={remoteMutations.fetch.isPending}
+        isPulling={remoteMutations.pull.isPending}
+        isPushing={remoteMutations.push.isPending}
+      />
+
+      {settingsOpen ? (
+        <SettingsPage repoPath={repoPath} initialTab={settingsTab} />
+      ) : (
+      <div className="flex flex-1 min-h-0">
+        {/* The sidebar and its resize handle: an invisible 6px strip laid
+            over the sidebar's right edge, so only the 1px edge line shows
+            and the resize pointer appears on it. */}
+        <div className="relative shrink-0 flex">
+        <Sidebar
+          refs={refs}
           repoName={repoInfo.name}
-          repoPath={repoInfo.path}
           currentBranch={repoInfo.currentBranch}
-          onOpenPalette={() => setPaletteOpen(true)}
-          onFetch={() => remoteMutations.fetch.mutate(undefined)}
-          onPull={() => setRemoteAction('pull')}
-          onPush={() => setRemoteAction('push')}
-          onOpenRepo={async () => { const info = await gitApi.openRepo(); if (info) setRepo(info) }}
-          onCloneRepo={() => setCloneOpen(true)}
-          onBrowseGitHub={() => setGhReposOpen(true)}
-          onInitRepo={async () => { const info = await gitApi.initRepo(); if (info) setRepo(info) }}
-          onCreateBranch={() => setCreateBranch({ open: true, from: repoInfo.currentBranch ?? '' })}
-          onRenameBranch={() => { if (repoInfo.currentBranch) setRenameBranchName(repoInfo.currentBranch) }}
-          onOpenSettings={() => { setSettingsTab(undefined); setSettingsOpen(true) }}
-          githubSlot={
-            <GitHubToolbar
-              onAddAccount={() => setGhAuthOpen(true)}
-              onManageAccounts={openManageAccounts}
-            />
-          }
-          isFetching={remoteMutations.fetch.isPending}
-          isPulling={remoteMutations.pull.isPending}
-          isPushing={remoteMutations.push.isPending}
+          onCheckout={handleCheckout}
+          onCreateBranch={(from) => setCreateBranch({ open: true, from })}
+          onDeleteBranch={handleDeleteBranch}
+          onRenameBranch={(name) => setRenameBranchName(name)}
+          onDeleteTag={(name) => tagMutations.remove.mutate(name)}
+          onPushTag={(name) => {
+            const remote = remoteNames[0]
+            if (remote) tagMutations.push.mutate({ remote, name })
+          }}
+          onApplyStash={(ref) => stashMutations.apply.mutate(ref)}
+          onDropStash={(ref) => stashMutations.drop.mutate(ref)}
+          onPopStash={(ref) => stashExtras.pop.mutate(ref)}
+          onShowStaging={() => setShowStaging(true)}
+          stagingShown={showStaging}
+          changeCount={status.length}
+          onCheckoutRemote={(remoteBranch) => branchExtras.checkoutRemote.mutate({ remoteBranch })}
+          onSelectRef={handleSelectRef}
+          onSetUpstream={(branch) => setSetUpstreamBranch(branch)}
+          onPruneRemote={(remote) => gitApi.pruneRemote(repoPath!, remote)}
+          width={sidebarPx}
         />
 
-        <div className="flex flex-1 min-h-0">
-          <Sidebar
-            refs={refs}
-            repoName={repoInfo.name}
-            currentBranch={repoInfo.currentBranch}
-            onCheckout={handleCheckout}
-            onCreateBranch={(from) => setCreateBranch({ open: true, from })}
-            onDeleteBranch={handleDeleteBranch}
-            onRenameBranch={(name) => setRenameBranchName(name)}
-            onDeleteTag={(name) => tagMutations.remove.mutate(name)}
-            onPushTag={(name) => {
-              const remote = remoteNames[0]
-              if (remote) tagMutations.push.mutate({ remote, name })
-            }}
-            onApplyStash={(ref) => stashMutations.apply.mutate(ref)}
-            onDropStash={(ref) => stashMutations.drop.mutate(ref)}
-            onPopStash={(ref) => stashExtras.pop.mutate(ref)}
-            onShowStaging={() => setShowStaging(true)}
-            hasChanges={hasChanges}
-            onCheckoutRemote={(remoteBranch) => branchExtras.checkoutRemote.mutate({ remoteBranch })}
-            onSelectRef={handleSelectRef}
-            onSetUpstream={(branch) => setSetUpstreamBranch(branch)}
-            onPruneRemote={(remote) => gitApi.pruneRemote(repoPath!, remote)}
-            width={sidebarPx}
-          />
+        <div onMouseDown={onSidebarResizeStart} className="absolute top-0 bottom-0 -right-[3px] w-1.5 z-20 cursor-col-resize" aria-hidden />
+        </div>
 
-          <div
-            onMouseDown={onSidebarResizeStart}
-            className="w-1 shrink-0 cursor-col-resize border-r border-sidebar-border hover:border-primary/60 transition-colors select-none"
-          />
-
-          <section className="flex-1 min-w-0 flex overflow-hidden bg-window">
-            <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
-            <div className="h-9 border-b border-border flex items-center gap-3 px-3 bg-titlebar/60">
-              {repoInfo.currentBranch && (
-                <div className="flex items-center gap-1.5 text-[13px] font-semibold">
-                  <GitBranch className="size-3.5 text-primary" />
-                  {repoInfo.currentBranch}
-                </div>
-              )}
-              {repoInfo.isDetachedHead && (
-                <span className="text-[12px] text-destructive font-mono">detached HEAD</span>
-              )}
-              {hasChanges && (
-                <button
-                  onClick={() => setShowStaging(true)}
-                  className={`flex items-center gap-1 text-[12px] px-2 py-0.5 rounded-md transition-colors ${
-                    showStaging ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted'
-                  }`}
-                >
-                  <span className="size-1.5 rounded-full bg-graph-3" />
-                  {status.length} change{status.length !== 1 ? 's' : ''}
-                </button>
-              )}
-              <div className="ml-auto flex items-center gap-1 text-[12px] text-muted-foreground">
-                {lastUndoable && (
-                  <>
-                    <button
-                      onClick={() => undo.mutate()}
-                      disabled={lastUndoable.unsafe || undo.isPending}
-                      title={
-                        lastUndoable.unsafe
-                          ? `Can't undo “${lastUndoable.action}” — commit or stash your changes first`
-                          : `Undo “${lastUndoable.action}” → ${lastUndoable.target}`
-                      }
-                      className="flex items-center gap-1 px-2 py-0.5 rounded-md hover:bg-muted transition-colors disabled:opacity-40"
-                    >
-                      <Undo2 className="size-3.5" />
-                      Undo
-                    </button>
-                    <span className="h-3 w-px bg-border mx-0.5" />
-                  </>
-                )}
-                <button
-                  onClick={() => { setShowStaging(false); setLogFilter((f) => ({ ...f, onlyCurrentBranch: false })) }}
-                  className={`px-2 py-0.5 rounded-md transition-colors ${!showStaging && !logFilter.onlyCurrentBranch ? 'bg-muted' : 'hover:bg-muted'}`}
-                >
-                  All branches
-                </button>
-                <span className="h-3 w-px bg-border mx-0.5" />
-                <button onClick={() => setMergeOpen(true)} className="px-2 py-0.5 rounded-md hover:bg-muted transition-colors">Merge…</button>
-                <button onClick={() => setRebaseOpen(true)} className="px-2 py-0.5 rounded-md hover:bg-muted transition-colors">Rebase…</button>
-                <button onClick={() => setRemotesOpen(true)} className="px-2 py-0.5 rounded-md hover:bg-muted transition-colors">Remotes…</button>
-                <button
-                  onClick={() => setReflogOpen((o) => !o)}
-                  className={`px-2 py-0.5 rounded-md transition-colors ${reflogOpen ? 'bg-muted' : 'hover:bg-muted'}`}
-                >
-                  Reflog
-                </button>
-                <span className="h-3 w-px bg-border mx-0.5" />
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <button className="flex items-center gap-1 px-2 py-0.5 rounded-md hover:bg-muted transition-colors">
-                      More <ChevronDown className="size-3" />
-                    </button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="w-52 max-h-[70vh] overflow-y-auto">
-                    <DropdownMenuItem onClick={() => setIRebaseOpen(true)}>Interactive Rebase…</DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => setCompareOpen(true)}>Compare branches…</DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => setStashOpen(true)}>Stash manager…</DropdownMenuItem>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem onClick={() => setPatchOpen('format')}>Format patch…</DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => setPatchOpen('apply')}>Apply patch…</DropdownMenuItem>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem onClick={() => setSubmodulesOpen(true)}>Submodules…</DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => setCleanOpen(true)}>Clean working dir…</DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => setBisectOpen(true)}>Bisect…</DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => setLfsOpen(true)}>Git LFS…</DropdownMenuItem>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem onClick={() => setGitignoreFile('gitignore')}>Edit .gitignore</DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => setGitignoreFile('gitattributes')}>Edit .gitattributes</DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => setMailmapOpen(true)}>Edit .mailmap…</DropdownMenuItem>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem onClick={() => setWorktreesOpen(true)}>Worktrees…</DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => setSparseOpen(true)}>Sparse checkout…</DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => setArchiveOpen(true)}>Archive…</DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => setFsckOpen(true)}>Verify (fsck)…</DropdownMenuItem>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem onClick={() => setSettingsOpen(true)}>Settings…</DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </div>
-            </div>
-
-            <LogFilter value={logFilter} onChange={setLogFilter} />
+        <section className="flex-1 min-w-0 flex overflow-hidden bg-content">
+          <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
+            <BranchBar
+              currentBranch={repoInfo.currentBranch}
+              isDetached={!!repoInfo.isDetachedHead}
+              changeCount={status.length}
+              stagingShown={showStaging}
+              onShowStaging={() => setShowStaging(true)}
+              onAllBranches={() => { setShowStaging(false); setLogFilter((f) => ({ ...f, onlyCurrentBranch: false })) }}
+              filter={logFilter}
+              onFilterChange={setLogFilter}
+              undo={lastUndoable ?? null}
+              undoPending={undo.isPending}
+              onUndo={() => undo.mutate()}
+              reflogOpen={reflogOpen}
+              onToggleReflog={() => setReflogOpen((o) => !o)}
+              onMore={handleMore}
+            />
 
             {jumpStatus && (
               <div
-                className={`flex items-center gap-2 px-3 py-1 text-[11px] border-b border-border ${
-                  jumpStatus === 'notfound'
-                    ? 'text-destructive bg-destructive/5'
-                    : 'text-muted-foreground bg-titlebar/40'
+                className={`shrink-0 h-7 pt-px edge-b bg-toolbar flex items-center gap-2 px-2.5 text-[10px] font-medium ${
+                  jumpStatus === 'notfound' ? 'text-warning-text' : 'text-fg-secondary'
                 }`}
               >
                 {jumpStatus === 'searching' ? (
                   <>
-                    <span className="size-1.5 rounded-full bg-primary animate-pulse" />
+                    <Icon icon={LoaderCircle} size={14} className="animate-spin" />
                     Loading history to reach the selected commit…
                   </>
                 ) : (
-                  <>Couldn’t find the selected commit in this view{logFilter.onlyCurrentBranch ? ' — try “All branches”.' : '.'}</>
+                  <>Couldn't find the selected commit here{logFilter.onlyCurrentBranch ? '. Try “All branches”.' : ''}</>
                 )}
               </div>
             )}
@@ -598,12 +543,10 @@ export default function Repository() {
               ciEnabled={ciEnabled}
             />
 
-            <div
-              onMouseDown={onResizeStart}
-              className="h-1 shrink-0 cursor-row-resize group border-t border-border hover:border-primary/60 transition-colors select-none"
-            />
-
-            <div style={{ height: detailsPx }} className="flex-none overflow-hidden flex flex-col">
+            {/* The details panel: a 1px edge line at its top, and over it an
+                invisible 6px strip to drag it taller or shorter. */}
+            <div style={{ height: detailsPx }} className="relative flex-none overflow-hidden flex flex-col border-t border-line">
+              <div onMouseDown={onResizeStart} className="absolute inset-x-0 top-0 h-1.5 z-20 cursor-row-resize" aria-hidden />
               {showStaging ? (
                 <>
                   <ConflictPanel repoPath={repoPath} onOpenEditor={(f) => setMergeEditorFile(f)} />
@@ -617,58 +560,59 @@ export default function Repository() {
               )}
             </div>
 
-            <div className="h-7 border-t border-border bg-titlebar/80 flex items-center gap-3 px-3 text-[10.5px] text-muted-foreground font-mono">
-              <span>● {commits.length} commits</span>
-              {repoInfo.currentBranch && <span>HEAD → {repoInfo.currentBranch}</span>}
-              <span className="ml-auto">NovaGitX</span>
+            {/* Status bar (design/STYLEGUIDE.md › Status bar). */}
+            <div className="shrink-0 h-7 pt-px edge-t bg-toolbar flex items-center px-2.5 text-[10px] font-medium text-fg-secondary tabular-nums">
+              {commits.length.toLocaleString('en-US')} {commits.length === 1 ? 'commit' : 'commits'}, {refs.branches.length} {refs.branches.length === 1 ? 'branch' : 'branches'}, {refs.tags.length} {refs.tags.length === 1 ? 'tag' : 'tags'}
             </div>
-            </div>
+          </div>
 
-            {reflogOpen && (
-              <div className="w-[340px] shrink-0 border-l border-border overflow-hidden flex flex-col">
-                <ReflogPanel
+          {reflogOpen && (
+            <div className="w-[340px] shrink-0 border-l border-line overflow-hidden flex flex-col">
+              <ReflogPanel
+                repoPath={repoPath}
+                onClose={() => setReflogOpen(false)}
+                onCheckout={(hash) => branchMutations.checkout.mutate(hash)}
+              />
+            </div>
+          )}
+
+          {ghPanel && (
+            <div className="w-[360px] shrink-0 border-l border-line overflow-hidden flex flex-col">
+              {ghPanel === 'pull-requests' && (
+                <PullRequestsPanel
                   repoPath={repoPath}
-                  onClose={() => setReflogOpen(false)}
-                  onCheckout={(hash) => branchMutations.checkout.mutate(hash)}
+                  owner={ghRef?.owner ?? null}
+                  repo={ghRef?.repo ?? null}
+                  isGitHub={isGitHub}
+                  currentBranch={repoInfo.currentBranch}
+                  defaultBase="main"
+                  defaultTitle={commits[0]?.subject}
+                  onClose={() => setGhPanel(null)}
                 />
-              </div>
-            )}
-
-            {ghPanel && (
-              <div className="w-[360px] shrink-0 border-l border-border overflow-hidden flex flex-col">
-                {ghPanel === 'pull-requests' && (
-                  <PullRequestsPanel
-                    repoPath={repoPath}
-                    owner={ghRef?.owner ?? null}
-                    repo={ghRef?.repo ?? null}
-                    isGitHub={isGitHub}
-                    currentBranch={repoInfo.currentBranch}
-                    defaultBase="main"
-                    defaultTitle={commits[0]?.subject}
-                    onClose={() => setGhPanel(null)}
-                  />
-                )}
-                {ghPanel === 'issues' && (
-                  <IssuesPanel
-                    owner={ghRef?.owner ?? null}
-                    repo={ghRef?.repo ?? null}
-                    isGitHub={isGitHub}
-                    onClose={() => setGhPanel(null)}
-                  />
-                )}
-                {ghPanel === 'actions' && (
-                  <ActionsPanel
-                    owner={ghRef?.owner ?? null}
-                    repo={ghRef?.repo ?? null}
-                    isGitHub={isGitHub}
-                    onClose={() => setGhPanel(null)}
-                  />
-                )}
-              </div>
-            )}
-          </section>
-        </div>
+              )}
+              {ghPanel === 'issues' && (
+                <IssuesPanel
+                  owner={ghRef?.owner ?? null}
+                  repo={ghRef?.repo ?? null}
+                  isGitHub={isGitHub}
+                  onClose={() => setGhPanel(null)}
+                />
+              )}
+              {ghPanel === 'actions' && (
+                <ActionsPanel
+                  owner={ghRef?.owner ?? null}
+                  repo={ghRef?.repo ?? null}
+                  isGitHub={isGitHub}
+                  onClose={() => setGhPanel(null)}
+                />
+              )}
+            </div>
+          )}
+        </section>
       </div>
+      )}
+
+      <BottomBar />
 
       <CommandPalette
         open={paletteOpen}
@@ -810,7 +754,6 @@ export default function Repository() {
       <SparseCheckoutDialog open={sparseOpen} onOpenChange={setSparseOpen} repoPath={repoPath} />
       <BisectDialog open={bisectOpen} onOpenChange={setBisectOpen} repoPath={repoPath} />
       <LfsDialog open={lfsOpen} onOpenChange={setLfsOpen} repoPath={repoPath} />
-      <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} repoPath={repoPath} initialTab={settingsTab} />
 
       <GitHubAuthDialog open={ghAuthOpen} onClose={() => setGhAuthOpen(false)} />
       <GitHubReposDialog

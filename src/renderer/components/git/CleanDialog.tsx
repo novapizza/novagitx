@@ -1,7 +1,10 @@
 import { useState } from 'react'
-import { Trash2, Eye } from 'lucide-react'
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
+import { Trash2, Eye, File, Folder, FolderCheck } from 'lucide-react'
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog'
 import { useCleanDryRun, useCleanMutation } from '@/hooks/useRepo'
+import { Icon } from '@/components/nova/Icon'
+import { MessageBox, Wait, EmptyState } from '@/components/nova/Feedback'
+import { BUTTON, ACCENT_BUTTON, DANGER_BUTTON } from '@/components/nova/button-classes'
 
 interface Props {
   open: boolean
@@ -36,79 +39,58 @@ export function CleanDialog({ open, onOpenChange, repoPath }: Props) {
     } catch (e: any) { setError(e?.message) }
   }
 
+  const count = `${entries.length} ${entries.length !== 1 ? 'items' : 'item'}`
+
   return (
     <Dialog open={open} onOpenChange={handleOpen}>
-      <DialogContent className="sm:max-w-[480px]">
+      <DialogContent className="max-w-[min(480px,calc(100vw-32px))]">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Trash2 className="size-4" />
-            Clean Working Directory
-          </DialogTitle>
+          <DialogTitle>Clean working tree</DialogTitle>
+          {!previewed && !done && (
+            <DialogDescription>
+              Preview the untracked files and folders that would be removed, then confirm.
+            </DialogDescription>
+          )}
         </DialogHeader>
 
-        <div className="flex flex-col gap-3 pt-1">
-          {!previewed && !done && (
-            <p className="text-[12.5px] text-muted-foreground">
-              Preview untracked files and directories that would be removed, then confirm.
-            </p>
-          )}
+        {done && <MessageBox kind="success" title="Working tree cleaned" />}
 
-          {done && (
-            <p className="text-[12.5px] text-graph-2">Working directory cleaned successfully.</p>
-          )}
-
-          {previewed && !done && (
-            <>
-              {isFetching && <p className="text-[12px] text-muted-foreground">Scanning…</p>}
-              {!isFetching && entries.length === 0 && (
-                <p className="text-[12px] text-muted-foreground">Nothing to clean.</p>
-              )}
-              {entries.length > 0 && (
-                <div className="border border-border rounded-md overflow-hidden max-h-[240px] overflow-y-auto">
-                  <div className="px-3 py-1.5 bg-muted/60 border-b border-border text-[11px] text-muted-foreground">
-                    {entries.length} item{entries.length !== 1 ? 's' : ''} would be removed
-                  </div>
-                  {entries.map((e, i) => (
-                    <div key={i} className="flex items-center gap-2 px-3 py-1.5 border-b border-border/50 last:border-0">
-                      <span className={`text-[10.5px] shrink-0 ${e.isDir ? 'text-graph-3' : 'text-destructive'}`}>
-                        {e.isDir ? 'dir' : 'file'}
-                      </span>
-                      <span className="text-[12px] font-mono truncate">{e.path}</span>
-                    </div>
-                  ))}
+        {previewed && !done && (
+          <>
+            {isFetching && <Wait label="Scanning…" />}
+            {!isFetching && entries.length === 0 && <EmptyState icon={FolderCheck} label="Nothing to clean" />}
+            {entries.length > 0 && (
+              <div className="max-h-[240px] overflow-y-auto rounded-lg bg-toolbar border border-line divide-y divide-line-subtle">
+                <div className="h-7 px-3 flex items-center text-[10px] font-medium text-fg-secondary tabular-nums">
+                  {count} would be removed
                 </div>
-              )}
-            </>
-          )}
+                {entries.map((e, i) => (
+                  <div key={i} className="h-7 px-3 flex items-center gap-2">
+                    <Icon icon={e.isDir ? Folder : File} size={14} className="text-fg-tertiary" label={e.isDir ? 'Folder' : 'File'} />
+                    <span className="min-w-0 truncate font-mono text-[11px] font-medium text-fg">{e.path}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </>
+        )}
 
-          {error && <p className="text-[12px] text-destructive">{error}</p>}
-        </div>
+        {error && <MessageBox kind="error" title="Couldn't clean working tree" detail={error} />}
 
-        <DialogFooter className="pt-1">
-          <button
-            type="button"
-            onClick={() => handleOpen(false)}
-            className="h-8 px-4 rounded-md text-[12px] text-muted-foreground hover:bg-muted transition-colors"
-          >
+        <DialogFooter>
+          <button type="button" onClick={() => handleOpen(false)} className={BUTTON}>
             {done ? 'Close' : 'Cancel'}
           </button>
           {!done && !previewed && (
-            <button
-              onClick={handlePreview}
-              disabled={isFetching}
-              className="h-8 px-4 rounded-md border border-border text-[12px] hover:bg-muted transition-colors flex items-center gap-1.5 disabled:opacity-40"
-            >
-              <Eye className="size-3.5" />
+            <button onClick={handlePreview} disabled={isFetching} className={ACCENT_BUTTON}>
+              <Icon icon={Eye} size={16} />
               Preview
             </button>
           )}
           {previewed && !done && entries.length > 0 && (
-            <button
-              onClick={handleClean}
-              disabled={cleanMutation.isPending}
-              className="h-8 px-4 rounded-md bg-destructive text-destructive-foreground text-[12px] font-medium hover:bg-destructive/90 disabled:opacity-40"
-            >
-              {cleanMutation.isPending ? 'Cleaning…' : `Remove ${entries.length} item${entries.length !== 1 ? 's' : ''}`}
+            <button onClick={handleClean} disabled={cleanMutation.isPending} className={DANGER_BUTTON}>
+              <Icon icon={Trash2} size={16} />
+              {cleanMutation.isPending ? 'Removing…' : `Remove ${count}`}
             </button>
           )}
         </DialogFooter>

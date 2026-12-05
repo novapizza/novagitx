@@ -2,7 +2,11 @@ import { useState } from 'react'
 import { X, History } from 'lucide-react'
 import { useFileHistory } from '@/hooks/useRepo'
 import type { GitRevision } from '@/types/git'
-import { hashColor, initials } from '@/types/git'
+import { Icon } from '@/components/nova/Icon'
+import { Avatar } from '@/components/nova/Avatar'
+import { Wait, EmptyState } from '@/components/nova/Feedback'
+import { ICON_BUTTON } from '@/components/nova/button-classes'
+import { fullDate } from '@/lib/dates'
 
 interface FileHistoryPanelProps {
   repoPath: string | null
@@ -11,6 +15,7 @@ interface FileHistoryPanelProps {
   onSelectCommit?: (commit: GitRevision) => void
 }
 
+/** A file's commits, in the details panel's right pane. */
 export function FileHistoryPanel({ repoPath, filePath, onClose, onSelectCommit }: FileHistoryPanelProps) {
   const { data: commits = [], isLoading } = useFileHistory(repoPath, filePath)
   const [selected, setSelected] = useState<string | null>(null)
@@ -21,58 +26,40 @@ export function FileHistoryPanel({ repoPath, filePath, onClose, onSelectCommit }
   }
 
   return (
-    <div className="flex flex-col h-full overflow-hidden bg-window border-l border-border">
-      <div className="h-9 border-b border-border flex items-center gap-2 px-3 shrink-0 bg-titlebar/60">
-        <History className="size-3.5 text-primary shrink-0" />
-        <span className="text-[12px] font-semibold truncate flex-1">History — {filePath.split('/').pop()}</span>
-        <button onClick={onClose} className="text-muted-foreground hover:text-foreground transition-colors">
-          <X className="size-3.5" />
+    <div className="flex flex-col h-full min-w-0 overflow-hidden bg-content">
+      <div className="shrink-0 h-10 px-2.5 border-b border-line bg-toolbar flex items-center gap-3">
+        <span className="shrink-0 text-xs font-semibold text-fg">History</span>
+        <span className="flex-1 min-w-0 truncate font-mono text-[11px] text-fg-secondary">{filePath}</span>
+        <button onClick={onClose} className={ICON_BUTTON} data-tip="Close" aria-label="Close history">
+          <Icon icon={X} size={16} />
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto scrollbar-mac">
-        {isLoading && (
-          <div className="flex items-center justify-center h-20 text-muted-foreground text-[12px]">
-            Loading history…
-          </div>
-        )}
-        {!isLoading && commits.length === 0 && (
-          <div className="flex items-center justify-center h-20 text-muted-foreground text-[12px]">
-            No history found
-          </div>
-        )}
-        {commits.map((commit) => {
-          const isActive = commit.objectId === selected
-          const date = new Date(commit.authorUnixTime * 1000).toLocaleDateString(undefined, {
-            month: 'short', day: 'numeric', year: 'numeric',
-          })
-          return (
-            <button
-              key={commit.objectId}
-              onClick={() => handleSelect(commit)}
-              className={`w-full flex items-start gap-2.5 px-3 py-2 text-left border-b border-border/50 transition-colors ${
-                isActive ? 'bg-primary/10' : 'hover:bg-muted/50'
-              }`}
-            >
-              <span
-                className="size-6 rounded-full flex items-center justify-center text-[9px] font-bold text-white shrink-0 mt-0.5"
-                style={{ background: hashColor(commit.author) }}
+      <div className="flex-1 min-h-0 overflow-y-auto">
+        {isLoading && <Wait label="Loading history…" />}
+        {!isLoading && commits.length === 0 && <EmptyState icon={History} label="No history found" />}
+        <div className="divide-y divide-line-subtle">
+          {commits.map((commit) => {
+            const isActive = commit.objectId === selected
+            return (
+              <button
+                key={commit.objectId}
+                onClick={() => handleSelect(commit)}
+                className={`hover-overlay w-full min-h-[40px] px-3 py-2 flex items-center gap-2.5 text-left ${isActive ? 'selection-ring' : ''}`}
+                aria-current={isActive || undefined}
               >
-                {initials(commit.author)}
-              </span>
-              <div className="min-w-0 flex-1">
-                <div className="text-[12px] font-medium truncate">{commit.subject}</div>
-                <div className="text-[10.5px] text-muted-foreground mt-0.5 flex items-center gap-1.5">
-                  <span className="font-mono">{commit.objectId.slice(0, 7)}</span>
-                  <span>·</span>
-                  <span>{commit.author}</span>
-                  <span>·</span>
-                  <span>{date}</span>
+                <Avatar name={commit.author} size={24} />
+                <div className="min-w-0 flex-1">
+                  <p className="text-[11px] font-medium text-fg truncate">{commit.subject}</p>
+                  <p className="mt-0.5 flex items-center gap-2 text-[10px] font-medium text-fg-secondary tabular-nums min-w-0">
+                    <span className="font-mono shrink-0">{commit.objectId.slice(0, 8)}</span>
+                    <span className="truncate">{commit.author}, {fullDate(commit.authorUnixTime)}</span>
+                  </p>
                 </div>
-              </div>
-            </button>
-          )
-        })}
+              </button>
+            )
+          })}
+        </div>
       </div>
     </div>
   )

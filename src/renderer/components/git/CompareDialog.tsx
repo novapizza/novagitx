@@ -1,8 +1,15 @@
 import { useState } from 'react'
-import { GitBranch, GitCommit } from 'lucide-react'
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { ArrowLeftRight, GitCompare, FileDiff, Check } from 'lucide-react'
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import { useCompareDiff } from '@/hooks/useRepo'
 import type { DiffFile, RefGroups } from '@/types/git'
+import { Icon } from '@/components/nova/Icon'
+import { Wait, EmptyState } from '@/components/nova/Feedback'
+import { Select } from '@/components/nova/SettingsRows'
+import { BUTTON } from '@/components/nova/button-classes'
+import { FileStatusTag } from './FileStatusTag'
+import { UnifiedDiff } from './DetailsPanel'
+import { DIFF_BODY } from './diffLook'
 
 interface Props {
   open: boolean
@@ -21,6 +28,7 @@ export function CompareDialog({ open, onOpenChange, repoPath, refs }: Props) {
     ...refs.remotes.map((r) => r.completeName.replace('refs/remotes/', '')),
     ...refs.tags.map((t) => t.name),
   ]
+  const refOptions = allRefs.map((r) => ({ value: r, label: r }))
 
   const { data: diff = [], isFetching } = useCompareDiff(
     repoPath,
@@ -40,88 +48,75 @@ export function CompareDialog({ open, onOpenChange, repoPath, refs }: Props) {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-[min(1100px,90vw)] w-[90vw] h-[80vh] flex flex-col gap-0 p-0">
-        <DialogHeader className="px-4 pt-4 pb-3 border-b border-border">
-          <DialogTitle className="flex items-center gap-2 text-[14px]">
-            <GitBranch className="size-4" />
-            Compare Branches
-          </DialogTitle>
-          <div className="flex items-center gap-2 pt-2">
-            <select
-              value={ref1}
-              onChange={(e) => { setRef1(e.target.value); setSelectedFile(null) }}
-              className="h-8 flex-1 rounded-md border border-border bg-background px-2 text-[12px] font-mono outline-none focus:ring-1 focus:ring-primary/50"
-            >
-              <option value="">— base —</option>
-              {allRefs.map((r) => <option key={r} value={r}>{r}</option>)}
-            </select>
-            <span className="text-[11px] text-muted-foreground shrink-0">↔</span>
-            <select
-              value={ref2}
-              onChange={(e) => { setRef2(e.target.value); setSelectedFile(null) }}
-              className="h-8 flex-1 rounded-md border border-border bg-background px-2 text-[12px] font-mono outline-none focus:ring-1 focus:ring-primary/50"
-            >
-              <option value="">— compare —</option>
-              {allRefs.map((r) => <option key={r} value={r}>{r}</option>)}
-            </select>
-          </div>
+      <DialogContent className="max-w-[min(1100px,calc(100vw-32px))] h-[80vh]">
+        <DialogHeader>
+          <DialogTitle>Compare branches</DialogTitle>
         </DialogHeader>
+        <div className="flex items-center gap-3">
+          <Select
+            value={ref1}
+            onChange={(v) => { setRef1(v); setSelectedFile(null) }}
+            options={refOptions}
+            label="Base"
+            placeholder="Base"
+            className="flex-1 min-w-0 font-mono"
+          />
+          <Icon icon={ArrowLeftRight} size={16} className="text-fg-tertiary" />
+          <Select
+            value={ref2}
+            onChange={(v) => { setRef2(v); setSelectedFile(null) }}
+            options={refOptions}
+            label="Compare with"
+            placeholder="Compare with"
+            className="flex-1 min-w-0 font-mono"
+          />
+        </div>
 
-        <div className="flex flex-1 min-h-0">
+        <div className="flex-1 min-h-0 flex gap-3">
           {/* File list */}
-          <div className="w-[220px] shrink-0 border-r border-border overflow-y-auto">
-            {isFetching && <p className="p-3 text-[12px] text-muted-foreground">Loading…</p>}
-            {!isFetching && !ref1 && !ref2 && (
-              <p className="p-3 text-[12px] text-muted-foreground">Select two refs to compare</p>
-            )}
-            {!isFetching && ref1 && ref2 && diff.length === 0 && (
-              <p className="p-3 text-[12px] text-muted-foreground">No differences</p>
-            )}
-            {diff.map((f: DiffFile, i: number) => (
-              <button
-                key={i}
-                onClick={() => setSelectedFile(selectedFile === f.path ? null : f.path)}
-                className={`w-full text-left px-3 py-2 border-b border-border/50 transition-colors ${
-                  selectedFile === f.path ? 'bg-primary/10' : 'hover:bg-muted'
-                }`}
-              >
-                <div className="text-[11.5px] font-medium truncate">{f.path}</div>
-                <div className={`text-[10.5px] mt-0.5 ${
-                  f.status === 'A' ? 'text-graph-2' :
-                  f.status === 'D' ? 'text-destructive' : 'text-muted-foreground'
-                }`}>{f.status}</div>
-              </button>
-            ))}
+          <div className="w-[220px] shrink-0 rounded-lg bg-toolbar border border-line overflow-y-auto">
+            {isFetching && <Wait label="Loading changes…" />}
+            {!isFetching && !ref1 && !ref2 && <EmptyState icon={GitCompare} label="Select two refs to compare" />}
+            {!isFetching && ref1 && ref2 && diff.length === 0 && <EmptyState icon={Check} label="No differences" />}
+            <div className="divide-y divide-line-subtle">
+              {diff.map((f: DiffFile, i: number) => (
+                <button
+                  key={i}
+                  onClick={() => setSelectedFile(selectedFile === f.path ? null : f.path)}
+                  className={`hover-overlay w-full h-7 px-2.5 flex items-center gap-2 text-left ${selectedFile === f.path ? 'selection-ring' : ''}`}
+                  aria-current={selectedFile === f.path || undefined}
+                >
+                  <FileStatusTag status={f.status} />
+                  <span className="min-w-0 truncate font-mono text-[11px] font-medium text-fg" data-tip={f.path}>{f.path}</span>
+                </button>
+              ))}
+            </div>
           </div>
 
           {/* Diff view */}
-          <div className="flex-1 overflow-auto font-mono text-[11.5px] p-2 space-y-1">
+          <div className="flex-1 min-w-0 overflow-y-auto rounded-lg border border-line bg-content p-2.5 flex flex-col gap-2.5">
             {displayed.length === 0 && ref1 && ref2 && !selectedFile && (
-              <p className="text-[12px] text-muted-foreground p-2">Select a file to see its diff</p>
+              <EmptyState icon={FileDiff} label="Select a file to see its diff" className="flex-1" />
             )}
             {displayed.map((f: DiffFile, fi: number) => (
-              <div key={fi} className="border border-border rounded-md overflow-hidden">
-                <div className="flex items-center gap-2 px-3 py-1.5 bg-muted/50 border-b border-border">
-                  <GitCommit className="size-3.5 text-muted-foreground" />
-                  <span className="text-[11.5px] font-medium">{f.path}</span>
+              <div key={fi} className="shrink-0 rounded-lg border border-line overflow-hidden">
+                <div className="h-7 px-2.5 flex items-center gap-2 bg-toolbar border-b border-line-subtle">
+                  <FileStatusTag status={f.status} />
+                  <span className="min-w-0 truncate font-mono text-[11px] font-medium text-fg">{f.path}</span>
                 </div>
-                {f.lines.map((l, li) => (
-                  <div
-                    key={li}
-                    className={`px-3 whitespace-pre ${
-                      l.type === 'hunk' ? 'bg-primary/5 text-primary/60 text-[10.5px]' :
-                      l.type === 'add' ? 'bg-graph-2/10 text-graph-2' :
-                      l.type === 'del' ? 'bg-destructive/10 text-destructive' :
-                      'text-muted-foreground'
-                    }`}
-                  >
-                    {l.text}
-                  </div>
-                ))}
+                <div className={`overflow-x-auto ${DIFF_BODY}`}>
+                  <UnifiedDiff lines={f.lines} />
+                </div>
               </div>
             ))}
           </div>
         </div>
+
+        <DialogFooter>
+          <button onClick={() => onOpenChange(false)} className={BUTTON}>
+            Done
+          </button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   )

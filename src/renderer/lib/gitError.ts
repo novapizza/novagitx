@@ -57,9 +57,10 @@ function describeOverwriteError(text: string): GitErrorMessage {
       : files.length <= 3
         ? ` (${files.join(', ')})`
         : ` (${files.slice(0, 3).join(', ')} +${files.length - 3} more)`
+  const verb = action === 'checkout' ? 'check out' : action
   return {
-    title: 'Commit or stash your changes first',
-    description: `You have uncommitted changes${fileList} that ${action} would overwrite. Commit or stash them, then try again.`,
+    title: `Couldn't ${verb}`,
+    description: `Commit or stash your changes first${fileList}`,
   }
 }
 
@@ -71,7 +72,7 @@ function firstMeaningfulLine(text: string): string {
       l
         // Electron wraps IPC rejections: "Error invoking remote method 'git:x': Error: <msg>"
         .replace(/^Error invoking remote method '[^']*':\s*/i, '')
-        .replace(/^(remote:|fatal:|error:|hint:)\s*/i, '')
+        .replace(/^((remote|fatal|error|hint):\s*)+/i, '')
         .trim(),
     )
     .filter(Boolean)
@@ -89,7 +90,7 @@ export function describeGitError(error: unknown): GitErrorMessage {
 
   const text = raw.trim()
   if (!text) {
-    return { title: 'Operation failed', description: 'The git command failed for an unknown reason.' }
+    return { title: "Couldn't finish", description: 'Git gave no reason' }
   }
 
   if (OVERWRITE_RE.test(text)) {
@@ -98,18 +99,18 @@ export function describeGitError(error: unknown): GitErrorMessage {
 
   // GitHub API failures surface through the same MutationCache safety net.
   if (/rate limit exceeded/i.test(text)) {
-    return { title: 'GitHub rate limit reached', description: firstMeaningfulLine(text) }
+    return { title: "Couldn't reach GitHub (rate limit)", description: firstMeaningfulLine(text) }
   }
   if (/bad credentials/i.test(text)) {
     return {
-      title: 'GitHub sign-in expired',
-      description: 'Your GitHub token is no longer valid. Sign in again from Settings → GitHub.',
+      title: "Couldn't use GitHub",
+      description: 'Your sign-in expired. Sign in again in “Settings › GitHub”.',
     }
   }
   if (/not signed in to github/i.test(text)) {
     return {
-      title: 'Not signed in to GitHub',
-      description: 'Sign in from Settings → GitHub to use this feature.',
+      title: "Couldn't use GitHub",
+      description: 'Sign in first in “Settings › GitHub”.',
     }
   }
 
@@ -117,10 +118,10 @@ export function describeGitError(error: unknown): GitErrorMessage {
 
   if (isPermissionError(text)) {
     return {
-      title: "You don't have permission to do that",
+      title: "Couldn't finish (no permission)",
       description: detail,
     }
   }
 
-  return { title: 'Operation failed', description: detail }
+  return { title: "Couldn't finish", description: detail }
 }

@@ -1,80 +1,90 @@
 import type { Config } from "tailwindcss";
 
+// Nova colour roles (src/renderer/index.css). Every colour class in the app
+// names one of these.
+const role = (name: string) => `var(--color-${name})`;
+
+const NOVA = {
+  background: role("background"),
+  content: role("content"),
+  toolbar: { DEFAULT: role("toolbar"), hover: role("toolbar-hover") },
+  elevated: { DEFAULT: role("elevated"), hover: role("elevated-hover") },
+  "hover-overlay": role("hover-overlay"),
+  scrim: role("scrim"),
+  line: { DEFAULT: role("line"), subtle: role("line-subtle"), strong: role("line-strong") },
+  fg: {
+    DEFAULT: role("fg"),
+    secondary: role("fg-secondary"),
+    tertiary: role("fg-tertiary"),
+    disabled: role("fg-disabled"),
+    faint: role("fg-faint"),
+  },
+  accent: {
+    DEFAULT: role("accent"),
+    hover: role("accent-hover"),
+    text: role("accent-text"),
+    "text-hover": role("accent-text-hover"),
+  },
+  "on-accent": role("on-accent"),
+  focus: role("focus"),
+  tooltip: { DEFAULT: role("tooltip"), ring: role("tooltip-ring") },
+  "on-tooltip": role("on-tooltip"),
+  danger: {
+    DEFAULT: role("danger"),
+    hover: role("danger-hover"),
+    subtle: role("danger-subtle"),
+    text: role("danger-text"),
+    "text-hover": role("danger-text-hover"),
+  },
+  "on-danger": role("on-danger"),
+  warning: {
+    subtle: role("warning-subtle"),
+    text: role("warning-text"),
+    "text-hover": role("warning-text-hover"),
+    line: role("warning-line"),
+  },
+  success: { subtle: role("success-subtle"), text: role("success-text") },
+  // NovaGitX's own roles (design/STYLEGUIDE.md › Extra colours)
+  lane: {
+    1: role("lane-1"), 2: role("lane-2"), 3: role("lane-3"),
+    4: role("lane-4"), 5: role("lane-5"), 6: role("lane-6"),
+  },
+  diff: {
+    add: role("diff-add"),
+    "add-text": role("diff-add-text"),
+    "add-word": role("diff-add-word"),
+    del: role("diff-del"),
+    "del-text": role("diff-del-text"),
+    "del-word": role("diff-del-word"),
+  },
+  white: "#ffffff",
+  black: "#000000",
+  transparent: "transparent",
+  current: "currentColor",
+  inherit: "inherit",
+};
+
 export default {
   darkMode: ["class"],
   content: ["./src/renderer/**/*.{ts,tsx}"],
   prefix: "",
   theme: {
-    container: { center: true, padding: "2rem", screens: { "2xl": "1400px" } },
+    // Roles only: Tailwind's own palette is left out on purpose.
+    colors: NOVA,
     extend: {
       fontFamily: {
-        sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'SF Pro Text', 'system-ui', 'sans-serif'],
-        mono: ['JetBrains Mono', 'SF Mono', 'ui-monospace', 'monospace'],
+        sans: ["Manrope", "sans-serif"],
+        mono: ["ui-monospace", "SF Mono", "Menlo", "Consolas", "monospace"],
       },
-      colors: {
-        border: "hsl(var(--border))",
-        input: "hsl(var(--input))",
-        ring: "hsl(var(--ring))",
-        background: "hsl(var(--background))",
-        foreground: "hsl(var(--foreground))",
-        window: { DEFAULT: "hsl(var(--window))", foreground: "hsl(var(--window-foreground))" },
-        titlebar: { DEFAULT: "hsl(var(--titlebar))", border: "hsl(var(--titlebar-border))" },
-        primary: { DEFAULT: "hsl(var(--primary))", foreground: "hsl(var(--primary-foreground))" },
-        secondary: { DEFAULT: "hsl(var(--secondary))", foreground: "hsl(var(--secondary-foreground))" },
-        destructive: { DEFAULT: "hsl(var(--destructive))", foreground: "hsl(var(--destructive-foreground))" },
-        muted: { DEFAULT: "hsl(var(--muted))", foreground: "hsl(var(--muted-foreground))" },
-        accent: { DEFAULT: "hsl(var(--accent))", foreground: "hsl(var(--accent-foreground))" },
-        popover: { DEFAULT: "hsl(var(--popover))", foreground: "hsl(var(--popover-foreground))" },
-        card: { DEFAULT: "hsl(var(--card))", foreground: "hsl(var(--card-foreground))" },
-        sidebar: {
-          DEFAULT: "hsl(var(--sidebar-background))",
-          foreground: "hsl(var(--sidebar-foreground))",
-          muted: "hsl(var(--sidebar-muted))",
-          accent: "hsl(var(--sidebar-accent))",
-          "accent-foreground": "hsl(var(--sidebar-accent-foreground))",
-          border: "hsl(var(--sidebar-border))",
-          hover: "hsl(var(--sidebar-hover))",
-        },
-        tl: {
-          close: "hsl(var(--tl-close))",
-          min: "hsl(var(--tl-min))",
-          max: "hsl(var(--tl-max))",
-        },
-        graph: {
-          1: "hsl(var(--graph-1))",
-          2: "hsl(var(--graph-2))",
-          3: "hsl(var(--graph-3))",
-          4: "hsl(var(--graph-4))",
-          5: "hsl(var(--graph-5))",
-          6: "hsl(var(--graph-6))",
-        },
-        diff: {
-          add: "hsl(var(--diff-add))",
-          "add-fg": "hsl(var(--diff-add-fg))",
-          "add-bar": "hsl(var(--diff-add-bar))",
-          del: "hsl(var(--diff-del))",
-          "del-fg": "hsl(var(--diff-del-fg))",
-          "del-bar": "hsl(var(--diff-del-bar))",
-          "add-word": "hsl(var(--diff-add-word))",
-          "del-word": "hsl(var(--diff-del-word))",
-        },
-      },
-      borderRadius: {
-        lg: "var(--radius)",
-        md: "calc(var(--radius) - 2px)",
-        sm: "calc(var(--radius) - 4px)",
-      },
-      keyframes: {
-        "accordion-down": { from: { height: "0" }, to: { height: "var(--radix-accordion-content-height)" } },
-        "accordion-up": { from: { height: "var(--radix-accordion-content-height)" }, to: { height: "0" } },
-        "fade-in": { from: { opacity: "0", transform: "translateY(4px)" }, to: { opacity: "1", transform: "translateY(0)" } },
-      },
-      animation: {
-        "accordion-down": "accordion-down 0.2s ease-out",
-        "accordion-up": "accordion-up 0.2s ease-out",
-        "fade-in": "fade-in 0.25s ease-out",
+      zIndex: {
+        dialog: "60",
+        "dialog-2": "70",
+        toast: "80",
+        menu: "100",
+        drag: "200",
+        tooltip: "1000",
       },
     },
   },
-  plugins: [require("tailwindcss-animate")],
+  plugins: [],
 } satisfies Config;

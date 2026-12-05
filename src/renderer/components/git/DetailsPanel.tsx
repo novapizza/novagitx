@@ -1,14 +1,20 @@
 import { useState, useMemo } from 'react'
-import { FileText, GitCommit, FileDiff, Copy, History, GitBranch } from 'lucide-react'
-import type { GitRevision, DiffFile, DiffLine } from '@/types/git'
-import { hashColor, initials } from '@/types/git'
+import { Copy, History, GitBranch, ShieldCheck, ShieldAlert, ShieldOff, FileDiff } from 'lucide-react'
+import type { GitRevision, DiffLine } from '@/types/git'
 import { useDiff, useFileDiff, useCommitSignature } from '@/hooks/useRepo'
-import { ShieldCheck, ShieldAlert, ShieldOff } from 'lucide-react'
 import { FileHistoryPanel } from './FileHistoryPanel'
 import { BlameView } from './BlameView'
 import { SplitDiffBody, DiffModeToggle } from './SplitDiff'
 import { computeIntraLineSegments, SegmentedText } from '@/lib/wordDiff'
 import { useUiStore } from '@/store/uiStore'
+import { fullDate } from '@/lib/dates'
+import { Icon } from '@/components/nova/Icon'
+import { Avatar } from '@/components/nova/Avatar'
+import { Segmented } from '@/components/nova/Segmented'
+import { ICON_BUTTON } from '@/components/nova/button-classes'
+import { FileStatusTag } from './FileStatusTag'
+import { Wait, EmptyState } from '@/components/nova/Feedback'
+import { DIFF_BODY, DIFF_GUTTER, lineBg, lineFg } from './diffLook'
 import {
   ContextMenu,
   ContextMenuContent,
@@ -27,6 +33,10 @@ const FILE_LIST_MIN = 160
 const FILE_LIST_MAX = 900
 const FILE_LIST_DEFAULT = 280
 
+
+/** The selected commit: one bar (Commit | Diff, and for a diff its file,
+ *  view and Copy), then the changed files at the left and the commit or the
+ *  file's diff at the right (design/STYLEGUIDE.md › Details panel). */
 export function DetailsPanel({ commit, repoPath }: DetailsPanelProps) {
   const [tab, setTab] = useState<'commit' | 'diff'>('diff')
   const [activeFile, setActiveFile] = useState<string | null>(null)
@@ -62,6 +72,9 @@ export function DetailsPanel({ commit, repoPath }: DetailsPanelProps) {
   }
 
   const resolvedFile = activeFile ?? files[0]?.path ?? null
+  const showingDiff = panelView === 'diff' && tab === 'diff'
+  const { data: diffFiles, isLoading: diffLoading } = useFileDiff(repoPath, commit?.objectId ?? null, showingDiff ? resolvedFile : null)
+  const lines: DiffLine[] = diffFiles?.[0]?.lines ?? []
 
   function openHistory(path: string) {
     setHistoryFile(path)
@@ -96,19 +109,40 @@ export function DetailsPanel({ commit, repoPath }: DetailsPanelProps) {
     if (tab === 'commit' && commit) {
       return <CommitInfo commit={commit} repoPath={repoPath} />
     }
-    return <DiffView repoPath={repoPath} commitHash={commit?.objectId ?? null} filePath={resolvedFile} />
+    return <DiffView filePath={resolvedFile} lines={lines} isLoading={diffLoading} />
   })()
 
+  const view = panelView === 'diff' ? tab : panelView
+  const viewOptions: { key: 'commit' | 'diff' | 'history' | 'blame'; label: string }[] = [
+    { key: 'commit', label: 'Commit' },
+    { key: 'diff', label: 'Diff' },
+  ]
+  if (panelView === 'history' && historyFile) viewOptions.push({ key: 'history', label: `History: ${historyFile.split('/').pop()}` })
+  if (panelView === 'blame' && blameFile) viewOptions.push({ key: 'blame', label: `Blame: ${blameFile.split('/').pop()}` })
+
   return (
-    <div className="border-t border-border bg-window/80 flex flex-col h-full overflow-hidden">
-      <div className="flex items-center gap-1 px-2 h-9 border-b border-border">
-        <Tab active={tab === 'commit' && panelView === 'diff'} onClick={() => { setTab('commit'); setPanelView('diff') }} icon={GitCommit} label="Commit" />
-        <Tab active={tab === 'diff' && panelView === 'diff'} onClick={() => { setTab('diff'); setPanelView('diff') }} icon={FileDiff} label="Diff" />
-        {panelView === 'history' && historyFile && (
-          <Tab active icon={History} label={`History: ${historyFile.split('/').pop()}`} onClick={() => {}} />
-        )}
-        {panelView === 'blame' && blameFile && (
-          <Tab active icon={GitBranch} label={`Blame: ${blameFile.split('/').pop()}`} onClick={() => {}} />
+    <div className="flex flex-col h-full overflow-hidden bg-content">
+      <div className="shrink-0 h-[53px] pb-px edge-b bg-toolbar px-2.5 flex items-center gap-10 min-w-0">
+        <Segmented
+          value={view}
+          onChange={(k) => {
+            if (k === 'commit' || k === 'diff') { setTab(k); setPanelView('diff') }
+          }}
+          options={viewOptions}
+        />
+        {showingDiff && resolvedFile && (
+          <div className="flex-1 min-w-0 flex items-center justify-end gap-3">
+            <span className="min-w-0 truncate font-mono text-[11px] text-fg-secondary" data-tip={resolvedFile}>{resolvedFile}</span>
+            <DiffModeToggle />
+            <button
+              onClick={() => navigator.clipboard.writeText(lines.map((l) => l.text).join('\n'))}
+              className={ICON_BUTTON}
+              data-tip="Copy"
+              aria-label="Copy diff"
+            >
+              <Icon icon={Copy} size={16} />
+            </button>
+          </div>
         )}
       </div>
 
@@ -116,46 +150,39 @@ export function DetailsPanel({ commit, repoPath }: DetailsPanelProps) {
         className="relative flex-1 min-h-0 grid overflow-hidden"
         style={{ gridTemplateColumns: `${fileListWidth}px minmax(0, 1fr)` }}
       >
-        {/* Drag handle on the file list's right edge; double-click resets the width. */}
+        {/* The file list's right edge: drag to resize, double-click to reset. */}
         <div
           onMouseDown={startFileListResize}
           onDoubleClick={() => setFileListWidth(FILE_LIST_DEFAULT)}
-          title="Drag to resize · double-click to reset"
-          className="absolute top-0 bottom-0 z-10 w-1.5 -ml-[3px] cursor-col-resize hover:bg-primary/40 transition-colors"
-          style={{ left: fileListWidth }}
+          aria-hidden
+          className="absolute top-0 bottom-0 z-10 w-1.5 cursor-col-resize"
+          style={{ left: fileListWidth - 3 }}
         />
-        <div className="min-w-0 border-r border-border overflow-y-auto scrollbar-mac">
-          <div className="px-3 py-2 text-[10.5px] uppercase tracking-wider text-muted-foreground font-semibold">
-            {files.length} changed files
+        <div className="min-w-0 border-r border-line overflow-y-auto bg-toolbar">
+          <div className="h-7 px-2.5 flex items-center text-[10px] font-medium text-fg-secondary tabular-nums">
+            {files.length} changed {files.length === 1 ? 'file' : 'files'}
           </div>
           {files.map((f) => {
-            const isActive = f.path === resolvedFile
+            const isActive = f.path === resolvedFile && showingDiff
             return (
               <ContextMenu key={f.path}>
                 <ContextMenuTrigger asChild>
                   <button
                     onClick={() => { setActiveFile(f.path); setPanelView('diff'); setTab('diff') }}
-                    className={`w-full flex items-center gap-2 px-3 py-1.5 text-left text-[12px] transition-colors ${
-                      isActive && panelView === 'diff' ? 'bg-primary/10 text-foreground' : 'hover:bg-muted/60 text-foreground/80'
-                    }`}
+                    className={`hover-overlay w-full h-7 px-2.5 flex items-center gap-2 text-left ${isActive ? 'selection-ring' : ''}`}
+                    aria-current={isActive || undefined}
                   >
-                    <StatusBadge status={f.status} />
-                    <span className="truncate font-mono text-[11.5px]">{f.path}</span>
-                    <span className="ml-auto flex items-center gap-1 text-[10.5px] font-mono">
-                      <span className="text-diff-add-bar">+{f.addedLines}</span>
-                      <span className="text-diff-del-bar">−{f.removedLines}</span>
+                    <FileStatusTag status={f.status} />
+                    <span className="min-w-0 truncate font-mono text-[11px] text-fg">{f.path}</span>
+                    <span className="ml-auto shrink-0 flex items-center gap-1 text-[10px] font-medium tabular-nums">
+                      <span className="text-success-text">+{f.addedLines}</span>
+                      <span className="text-danger-text">−{f.removedLines}</span>
                     </span>
                   </button>
                 </ContextMenuTrigger>
                 <ContextMenuContent className="w-48">
-                  <ContextMenuItem onClick={() => openHistory(f.path)}>
-                    <History className="size-3.5 mr-2" />
-                    File History
-                  </ContextMenuItem>
-                  <ContextMenuItem onClick={() => openBlame(f.path)}>
-                    <GitBranch className="size-3.5 mr-2" />
-                    Blame
-                  </ContextMenuItem>
+                  <ContextMenuItem icon={History} onClick={() => openHistory(f.path)}>File history</ContextMenuItem>
+                  <ContextMenuItem icon={GitBranch} onClick={() => openBlame(f.path)}>Blame</ContextMenuItem>
                 </ContextMenuContent>
               </ContextMenu>
             )
@@ -168,167 +195,99 @@ export function DetailsPanel({ commit, repoPath }: DetailsPanelProps) {
   )
 }
 
-function Tab({ active, onClick, icon: Icon, label }: any) {
-  return (
-    <button
-      onClick={onClick}
-      className={`flex items-center gap-1.5 h-7 px-2.5 rounded-md text-[12px] transition-colors ${
-        active ? 'bg-muted text-foreground font-medium' : 'text-muted-foreground hover:bg-muted/60'
-      }`}
-    >
-      <Icon className="size-3.5" />
-      {label}
-    </button>
-  )
+/** A wait, filling its panel. */
+export function PanelWait({ label }: { label: string }) {
+  return <Wait label={label} className="h-full" />
 }
 
-function StatusBadge({ status }: { status: string }) {
-  const map: Record<string, string> = {
-    M: 'bg-graph-3/20 text-[hsl(var(--graph-3))]',
-    A: 'bg-graph-2/20 text-[hsl(var(--graph-2))]',
-    D: 'bg-destructive/20 text-destructive',
-    R: 'bg-graph-4/20 text-[hsl(var(--graph-4))]',
-  }
-  return (
-    <span className={`size-4 shrink-0 rounded text-[9.5px] font-bold flex items-center justify-center ${map[status] ?? 'bg-muted text-muted-foreground'}`}>
-      {status}
-    </span>
-  )
+/** An empty state, filling its panel. */
+export function PanelEmpty({ icon, label }: { icon: typeof FileDiff; label: string }) {
+  return <EmptyState icon={icon} label={label} className="h-full" />
 }
 
-function DiffView({
-  repoPath,
-  commitHash,
-  filePath,
-}: {
-  repoPath: string | null
-  commitHash: string | null
-  filePath: string | null
-}) {
-  const { data: diffFiles, isLoading } = useFileDiff(repoPath, commitHash, filePath)
-  const lines: DiffLine[] = diffFiles?.[0]?.lines ?? []
-  const viewMode = useUiStore((s) => s.diffViewMode)
+/** A unified diff table (the details panel, the staging area). */
+export function UnifiedDiff({ lines }: { lines: DiffLine[] }) {
   const segMap = useMemo(() => computeIntraLineSegments(lines), [lines])
-
-  if (!filePath) {
-    return (
-      <div className="flex items-center justify-center text-muted-foreground text-[12.5px]">
-        Select a file to view diff
-      </div>
-    )
-  }
-
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center text-muted-foreground text-[12.5px]">
-        Loading diff…
-      </div>
-    )
-  }
-
   return (
-    <div className="flex flex-col overflow-hidden">
-      <div className="flex items-center gap-2 px-3 h-8 border-b border-border bg-muted/40 text-[11.5px]">
-        <FileText className="size-3.5 text-muted-foreground" />
-        <span className="font-mono">{filePath}</span>
-        <div className="ml-auto flex items-center gap-3">
-          <DiffModeToggle />
-          <button
-            onClick={() => navigator.clipboard.writeText(lines.map((l) => l.text).join('\n'))}
-            className="flex items-center gap-1 text-muted-foreground hover:text-foreground"
-          >
-            <Copy className="size-3" /> Copy
-          </button>
-        </div>
-      </div>
-      <div className="flex-1 overflow-auto scrollbar-mac font-mono text-[11.5px] leading-[1.55]">
-        {viewMode === 'split' ? (
-          <SplitDiffBody lines={lines} />
-        ) : (
-          <table className="w-full">
-            <tbody>
-              {lines.map((l, i) => {
-                const bg =
-                  l.type === 'add' ? 'bg-diff-add' : l.type === 'del' ? 'bg-diff-del' : l.type === 'hunk' ? 'bg-muted/70' : ''
-                const fg =
-                  l.type === 'add'
-                    ? 'text-diff-add-fg'
-                    : l.type === 'del'
-                    ? 'text-diff-del-fg'
-                    : l.type === 'hunk'
-                    ? 'text-muted-foreground'
-                    : 'text-foreground/85'
-                const sign = l.type === 'add' ? '+' : l.type === 'del' ? '−' : ' '
-                return (
-                  <tr key={i} className={bg}>
-                    <td className="select-none w-10 text-right pr-2 text-muted-foreground/60 border-r border-border/40">
-                      {l.oldLineNum ?? ''}
-                    </td>
-                    <td className="select-none w-10 text-right pr-2 text-muted-foreground/60 border-r border-border/40">
-                      {l.newLineNum ?? ''}
-                    </td>
-                    <td className={`select-none w-5 text-center ${fg}`}>{sign}</td>
-                    <td className={`pl-2 pr-4 whitespace-pre ${fg}`}>
-                      {segMap.has(l) ? (
-                        <SegmentedText segments={segMap.get(l)!} kind={l.type === 'add' ? 'add' : 'del'} />
-                      ) : (
-                        l.text
-                      )}
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        )}
-      </div>
+    <table className="w-full border-collapse">
+      <tbody>
+        {lines.map((l, i) => {
+          const fg = lineFg(l.type)
+          const sign = l.type === 'add' ? '+' : l.type === 'del' ? '−' : ' '
+          return (
+            <tr key={i} className={lineBg(l.type)}>
+              <td className={DIFF_GUTTER}>{l.oldLineNum ?? ''}</td>
+              <td className={DIFF_GUTTER}>{l.newLineNum ?? ''}</td>
+              <td className={`select-none w-5 text-center ${fg}`}>{sign}</td>
+              <td className={`pl-2 pr-4 whitespace-pre ${fg}`}>
+                {segMap.has(l) ? (
+                  <SegmentedText segments={segMap.get(l)!} kind={l.type === 'add' ? 'add' : 'del'} />
+                ) : (
+                  l.text
+                )}
+              </td>
+            </tr>
+          )
+        })}
+      </tbody>
+    </table>
+  )
+}
+
+function DiffView({ filePath, lines, isLoading }: { filePath: string | null; lines: DiffLine[]; isLoading: boolean }) {
+  const viewMode = useUiStore((s) => s.diffViewMode)
+  if (!filePath) return <PanelEmpty icon={FileDiff} label="No file picked" />
+  if (isLoading) return <PanelWait label="Loading diff…" />
+  return (
+    <div className={`overflow-auto ${DIFF_BODY}`}>
+      {viewMode === 'split' ? <SplitDiffBody lines={lines} /> : <UnifiedDiff lines={lines} />}
     </div>
   )
 }
 
 function CommitInfo({ commit, repoPath }: { commit: GitRevision; repoPath: string | null }) {
-  const date = new Date(commit.authorUnixTime * 1000).toLocaleString()
   const { data: sig } = useCommitSignature(repoPath, commit.objectId)
   return (
-    <div className="overflow-y-auto scrollbar-mac p-5">
+    <div className="overflow-y-auto p-3 bg-content">
       <div className="flex items-start gap-3">
-        <span
-          className="size-10 rounded-full flex items-center justify-center text-[12px] font-bold text-white shrink-0"
-          style={{ background: hashColor(commit.author) }}
-        >
-          {initials(commit.author)}
-        </span>
+        <Avatar name={commit.author} size={32} />
         <div className="min-w-0 flex-1">
-          <div className="text-[14px] font-semibold leading-snug">{commit.subject}</div>
-          {commit.body && <p className="text-[12.5px] text-muted-foreground mt-1.5 whitespace-pre-wrap">{commit.body}</p>}
-          <div className="mt-3 grid grid-cols-2 gap-y-1.5 text-[12px] max-w-md">
+          {/* The message takes a selection, so it can be copied
+              (design/STYLEGUIDE.md › Differs). */}
+          <p className="text-sm font-semibold text-fg select-text">{commit.subject}</p>
+          {commit.body && <p className="mt-2 text-xs text-fg-secondary whitespace-pre-wrap select-text">{commit.body}</p>}
+          <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 max-w-xl">
             <Field label="Author" value={`${commit.author} <${commit.authorEmail}>`} />
-            <Field label="Date" value={date} />
+            <Field label="Date" value={fullDate(commit.authorUnixTime)} />
             <Field label="Hash" value={commit.objectId} mono />
             {commit.parentIds.length > 0 && (
-              <Field label="Parent" value={commit.parentIds.map((p) => p.slice(0, 8)).join(', ')} mono />
+              <Field label={commit.parentIds.length === 1 ? 'Parent' : 'Parents'} value={commit.parentIds.map((p) => p.slice(0, 8)).join(', ')} mono />
             )}
-          </div>
-          {sig && sig.status !== 'unsigned' && <SignatureBadge sig={sig} />}
+          </dl>
+          {sig && sig.status !== 'unsigned' && <SignatureBox sig={sig} />}
         </div>
       </div>
     </div>
   )
 }
 
-function SignatureBadge({ sig }: { sig: { status: string; signer: string | null; key: string | null } }) {
+/** A commit's signature as a message box of its kind (Nova › Dialogs ›
+ *  Messages inside): good green, bad red, expired orange, the rest grey. */
+function SignatureBox({ sig }: { sig: { status: string; signer: string | null; key: string | null } }) {
   const tone =
-    sig.status === 'good' ? 'text-graph-2 border-graph-2/30 bg-graph-2/5'
-    : sig.status === 'bad' ? 'text-destructive border-destructive/30 bg-destructive/5'
-    : sig.status === 'expired' ? 'text-yellow-500 border-yellow-500/30 bg-yellow-500/5'
-    : 'text-muted-foreground border-border bg-muted/30'
-  const Icon = sig.status === 'good' ? ShieldCheck : sig.status === 'bad' ? ShieldAlert : ShieldOff
+    sig.status === 'good' ? { box: 'bg-success-subtle', icon: 'text-success-text', Svg: ShieldCheck }
+    : sig.status === 'bad' ? { box: 'bg-danger-subtle', icon: 'text-danger-text', Svg: ShieldAlert }
+    : sig.status === 'expired' ? { box: 'bg-warning-subtle', icon: 'text-warning-text', Svg: ShieldOff }
+    : { box: 'bg-elevated', icon: 'text-fg-secondary', Svg: ShieldOff }
+  const title = `${sig.status.charAt(0).toUpperCase()}${sig.status.slice(1)} signature`
+  const detail = [sig.signer, sig.key && `(${sig.key})`].filter(Boolean).join(' ')
   return (
-    <div className={`mt-3 inline-flex items-center gap-2 px-2 py-1 rounded border text-[11.5px] ${tone}`}>
-      <Icon className="size-3.5" />
-      <span className="font-medium uppercase tracking-wide">{sig.status} signature</span>
-      {sig.signer && <span className="text-muted-foreground/80">— {sig.signer}</span>}
-      {sig.key && <span className="font-mono text-[10.5px] text-muted-foreground/60">({sig.key})</span>}
+    <div className={`mt-3 inline-flex items-center gap-2 rounded-lg border border-line px-3 py-2 ${tone.box}`}>
+      <Icon icon={tone.Svg} size={14} className={tone.icon} />
+      <div className="min-w-0">
+        <p className="text-xs font-medium text-fg leading-4">{title}</p>
+        {detail && <p className="mt-0.5 text-[11px] font-medium text-fg-secondary leading-4">{detail}</p>}
+      </div>
     </div>
   )
 }
@@ -336,8 +295,8 @@ function SignatureBadge({ sig }: { sig: { status: string; signer: string | null;
 function Field({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
   return (
     <>
-      <div className="text-muted-foreground">{label}</div>
-      <div className={mono ? 'font-mono text-[11.5px]' : ''}>{value}</div>
+      <dt className="text-[10px] font-medium text-fg-secondary leading-4">{label}</dt>
+      <dd className={`text-[11px] font-medium text-fg leading-4 select-text ${mono ? 'font-mono' : ''}`}>{value}</dd>
     </>
   )
 }

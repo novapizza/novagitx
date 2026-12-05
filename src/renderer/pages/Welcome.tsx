@@ -1,11 +1,20 @@
 import { useState } from 'react'
-import { FolderOpen, Clock, GitMerge, Plus, X, Github } from 'lucide-react'
+import { FolderOpen, GitMerge, Plus, X, Github } from 'lucide-react'
 import { gitApi } from '@/api/git'
 import { useRepoStore } from '@/store/repoStore'
 import { CloneDialog } from '@/components/git/CloneDialog'
 import { GitHubReposDialog } from '@/components/github/GitHubReposDialog'
 import { GitHubAuthDialog } from '@/components/github/GitHubAuthDialog'
+import { TitleBar } from '@/components/git/TitleBar'
+import { BottomBar } from '@/components/nova/BottomBar'
+import { Icon } from '@/components/nova/Icon'
+import { Avatar } from '@/components/nova/Avatar'
+import { ACCENT_BUTTON, BARE_ICON_BUTTON, BUTTON } from '@/components/nova/button-classes'
+import logo from '@/assets/logo.svg'
 
+/** No repository open (design/STYLEGUIDE.md › Welcome): the top and bottom
+ *  bars, then an empty state with the ways in, and recent repositories as
+ *  Nova list rows. */
 export default function Welcome() {
   const { setRepo, recentRepos, removeRecent } = useRepoStore()
   const [loading, setLoading] = useState(false)
@@ -48,100 +57,74 @@ export default function Welcome() {
   }
 
   return (
-    <div className="min-h-screen w-full flex items-center justify-center bg-window">
-      <div className="flex flex-col items-center gap-8 max-w-[520px] w-full px-8">
-        <div className="flex flex-col items-center gap-3">
-          <img src={`${import.meta.env.BASE_URL}logo.png`} alt="NovaGitX" className="size-20 rounded-2xl shadow-sm" />
-          <h1 className="text-[22px] font-semibold text-foreground">NovaGitX</h1>
-          <p className="text-[13px] text-muted-foreground text-center">
-            A modern Git client for macOS and Windows. Open, clone, or create a repository.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <button
-            onClick={openRepo}
-            disabled={loading}
-            className="flex items-center gap-2 h-10 px-5 rounded-lg bg-primary text-primary-foreground text-[13px] font-medium hover:bg-primary/90 transition-colors disabled:opacity-50"
-          >
-            <FolderOpen className="size-4" />
-            Open…
-          </button>
-          <button
-            onClick={() => setCloneOpen(true)}
-            disabled={loading}
-            className="flex items-center gap-2 h-10 px-5 rounded-lg border border-border bg-background text-foreground text-[13px] font-medium hover:bg-muted transition-colors disabled:opacity-50"
-          >
-            <GitMerge className="size-4" />
-            Clone…
-          </button>
-          <button
-            onClick={initRepo}
-            disabled={loading}
-            className="flex items-center gap-2 h-10 px-5 rounded-lg border border-border bg-background text-foreground text-[13px] font-medium hover:bg-muted transition-colors disabled:opacity-50"
-          >
-            <Plus className="size-4" />
-            New…
-          </button>
-        </div>
-
-        <button
-          onClick={() => setGhReposOpen(true)}
-          disabled={loading}
-          className="flex items-center gap-2 h-9 px-4 rounded-lg border border-border bg-background text-foreground text-[12.5px] font-medium hover:bg-muted transition-colors disabled:opacity-50"
-        >
-          <Github className="size-4" />
-          Browse GitHub repositories…
-        </button>
-
-        {recentRepos.length > 0 && (
-          <div className="w-full">
-            <div className="flex items-center gap-1.5 mb-2 text-[10.5px] uppercase tracking-wider font-semibold text-muted-foreground">
-              <Clock className="size-3" />
-              Recent
+    <main className="h-screen overflow-hidden w-full flex flex-col bg-background">
+      <TitleBar bare />
+      <div className="flex-1 min-h-0 overflow-y-auto bg-content">
+        <div className="min-h-full flex items-center justify-center px-6 py-10">
+          <div className="w-full max-w-[520px] flex flex-col items-center gap-10">
+            <div className="flex flex-col items-center gap-3">
+              <img src={logo} alt="" className="w-12 h-12" draggable={false} />
+              <h1 className="text-sm font-semibold text-fg">Open a repository</h1>
+              <div className="flex flex-wrap items-center justify-center gap-3">
+                <button onClick={openRepo} disabled={loading} className={ACCENT_BUTTON}>
+                  <Icon icon={FolderOpen} size={16} />
+                  Open…
+                </button>
+                <button onClick={() => setCloneOpen(true)} disabled={loading} className={BUTTON}>
+                  <Icon icon={GitMerge} size={16} />
+                  Clone…
+                </button>
+                <button onClick={initRepo} disabled={loading} className={BUTTON}>
+                  <Icon icon={Plus} size={16} />
+                  New…
+                </button>
+                <button onClick={() => setGhReposOpen(true)} disabled={loading} className={BUTTON}>
+                  <Icon icon={Github} size={16} />
+                  Clone from GitHub…
+                </button>
+              </div>
             </div>
-            <div className="rounded-lg border border-border overflow-hidden">
-              {recentRepos.map((r, i) => (
-                <div
-                  key={r.path}
-                  className={`group relative flex items-center hover:bg-muted/60 transition-colors ${
-                    i > 0 ? 'border-t border-border' : ''
-                  }`}
-                >
-                  <button
-                    onClick={() => openPath(r.path)}
-                    disabled={loading}
-                    className="flex-1 min-w-0 flex items-center gap-3 px-3 py-2.5 text-left disabled:opacity-50"
-                  >
+
+            {recentRepos.length > 0 && (
+              <div className="w-full">
+                <p className="mb-1.5 px-1 text-xs font-medium text-fg-secondary">Recent</p>
+                <div className="flex flex-col gap-2">
+                  {recentRepos.map((r) => (
                     <div
-                      className="size-7 rounded-md flex items-center justify-center text-[10px] font-bold text-primary-foreground shrink-0"
-                      style={{ background: `hsl(${Math.abs(r.name.split('').reduce((h, c) => (h << 5) - h + c.charCodeAt(0), 0)) % 360} 65% 50%)` }}
+                      key={r.path}
+                      className="hover-overlay h-[52px] pl-2.5 pr-2.5 flex items-center gap-3 rounded-lg bg-toolbar ring-1 ring-inset ring-line"
                     >
-                      {r.name.slice(0, 2).toUpperCase()}
+                      <button
+                        onClick={() => openPath(r.path)}
+                        disabled={loading}
+                        className="flex-1 min-w-0 h-full flex items-center gap-3 text-left"
+                      >
+                        <Avatar name={r.name} size={36} square />
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-[11px] font-semibold text-fg truncate">{r.name}</span>
+                          <span className={`block mt-1 text-[10px] font-medium truncate ${failedPath === r.path ? 'text-warning-text' : 'text-fg-secondary font-mono'}`}>
+                            {failedPath === r.path ? 'Not found, moved or deleted' : r.path}
+                          </span>
+                        </span>
+                      </button>
+                      <button
+                        onClick={() => removeRecent(r.path)}
+                        disabled={loading}
+                        data-tip="Remove"
+                        aria-label={`Remove ${r.name} from recent`}
+                        className={BARE_ICON_BUTTON}
+                      >
+                        <Icon icon={X} size={16} />
+                      </button>
                     </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="text-[13px] font-medium text-foreground truncate">{r.name}</div>
-                      <div className="text-[11px] font-mono text-muted-foreground truncate">{r.path}</div>
-                    </div>
-                    {failedPath === r.path && (
-                      <span className="text-[10.5px] text-destructive shrink-0">Not found</span>
-                    )}
-                  </button>
-                  <button
-                    onClick={() => removeRecent(r.path)}
-                    disabled={loading}
-                    title="Remove from recent"
-                    aria-label={`Remove ${r.name} from recent`}
-                    className="mr-2 p-1 rounded-md text-muted-foreground opacity-0 group-hover:opacity-100 hover:bg-muted hover:text-foreground transition-opacity shrink-0"
-                  >
-                    <X className="size-3.5" />
-                  </button>
+                  ))}
                 </div>
-              ))}
-            </div>
+              </div>
+            )}
           </div>
-        )}
+        </div>
       </div>
+      <BottomBar />
 
       <CloneDialog open={cloneOpen} onClose={() => setCloneOpen(false)} />
       <GitHubReposDialog
@@ -150,6 +133,6 @@ export default function Welcome() {
         onRequireSignIn={() => setGhAuthOpen(true)}
       />
       <GitHubAuthDialog open={ghAuthOpen} onClose={() => setGhAuthOpen(false)} />
-    </div>
+    </main>
   )
 }

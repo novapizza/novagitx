@@ -1,8 +1,10 @@
 import { Columns2, AlignJustify } from 'lucide-react'
 import { useMemo } from 'react'
 import type { DiffLine } from '@/types/git'
-import { useUiStore, type DiffViewMode } from '@/store/uiStore'
+import { useUiStore } from '@/store/uiStore'
 import { computeIntraLineSegments, SegmentedText } from '@/lib/wordDiff'
+import { Segmented } from '@/components/nova/Segmented'
+import { DIFF_FILLER, DIFF_GUTTER, DIFF_HUNK, lineFg } from './diffLook'
 
 /** A row in the side-by-side view: either a full-width hunk header, or a left/right pair. */
 type SplitRow =
@@ -52,21 +54,21 @@ export function SplitDiffBody({ lines }: { lines: DiffLine[] }) {
         {rows.map((row, i) => {
           if (row.kind === 'hunk') {
             return (
-              <tr key={i} className="bg-muted/70">
-                <td colSpan={4} className="pl-2 pr-4 whitespace-pre text-muted-foreground">
+              <tr key={i} className={DIFF_HUNK}>
+                <td colSpan={4} className="pl-2 pr-4 whitespace-pre">
                   {row.text}
                 </td>
               </tr>
             )
           }
           const { left, right } = row
-          const leftBg = left?.type === 'del' ? 'bg-diff-del' : left ? '' : 'bg-muted/20'
-          const rightBg = right?.type === 'add' ? 'bg-diff-add' : right ? '' : 'bg-muted/20'
-          const leftFg = left?.type === 'del' ? 'text-diff-del-fg' : 'text-foreground/85'
-          const rightFg = right?.type === 'add' ? 'text-diff-add-fg' : 'text-foreground/85'
+          const leftBg = left?.type === 'del' ? 'bg-diff-del' : left ? '' : DIFF_FILLER
+          const rightBg = right?.type === 'add' ? 'bg-diff-add' : right ? '' : DIFF_FILLER
+          const leftFg = lineFg(left?.type === 'del' ? 'del' : 'ctx')
+          const rightFg = lineFg(right?.type === 'add' ? 'add' : 'ctx')
           return (
             <tr key={i}>
-              <td className="select-none w-10 text-right pr-2 text-muted-foreground/60 border-r border-border/40 align-top">
+              <td className={DIFF_GUTTER}>
                 {left?.oldLineNum ?? ''}
               </td>
               <td className={`pl-2 pr-4 whitespace-pre align-top ${leftBg} ${leftFg}`}>
@@ -76,7 +78,7 @@ export function SplitDiffBody({ lines }: { lines: DiffLine[] }) {
                   left?.text ?? ''
                 )}
               </td>
-              <td className="select-none w-10 text-right pr-2 text-muted-foreground/60 border-l border-r border-border/40 align-top">
+              <td className={`${DIFF_GUTTER} border-l`}>
                 {right?.newLineNum ?? ''}
               </td>
               <td className={`pl-2 pr-4 whitespace-pre align-top ${rightBg} ${rightFg}`}>
@@ -94,25 +96,18 @@ export function SplitDiffBody({ lines }: { lines: DiffLine[] }) {
   )
 }
 
-/** Segmented unified/split toggle, backed by the persisted UI store. */
+/** Unified or split, a segmented control backed by the persisted UI store. */
 export function DiffModeToggle() {
   const mode = useUiStore((s) => s.diffViewMode)
   const setMode = useUiStore((s) => s.setDiffViewMode)
-  const btn = (m: DiffViewMode, Icon: typeof Columns2, label: string) => (
-    <button
-      onClick={() => setMode(m)}
-      title={`${label} view`}
-      className={`flex items-center justify-center size-5 rounded ${
-        mode === m ? 'text-foreground bg-muted' : 'text-muted-foreground hover:text-foreground'
-      }`}
-    >
-      <Icon className="size-3" />
-    </button>
-  )
   return (
-    <div className="flex items-center gap-0.5">
-      {btn('unified', AlignJustify, 'Unified')}
-      {btn('split', Columns2, 'Split')}
-    </div>
+    <Segmented
+      value={mode}
+      onChange={setMode}
+      options={[
+        { key: 'unified', icon: AlignJustify, title: 'Unified' },
+        { key: 'split', icon: Columns2, title: 'Split' },
+      ]}
+    />
   )
 }

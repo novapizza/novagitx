@@ -1,12 +1,13 @@
 import { useState } from 'react'
-import { GitBranch } from 'lucide-react'
 import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
+  DialogDescription,
   DialogFooter,
 } from '@/components/ui/dialog'
+import { ACCENT_BUTTON, BUTTON, TEXT_FIELD } from '@/components/nova/button-classes'
 
 interface CreateBranchDialogProps {
   open: boolean
@@ -31,38 +32,26 @@ export function CreateBranchDialog({ open, fromBranch, onConfirm, onClose }: Cre
     <Dialog open={open} onOpenChange={(o) => { if (!o) { setName(''); onClose() } }}>
       <DialogContent className="sm:max-w-[400px]">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <GitBranch className="size-4" />
-            New branch
-          </DialogTitle>
+          <DialogTitle>New branch</DialogTitle>
+          <DialogDescription>
+            From <span className="font-mono font-medium text-fg">{fromBranch}</span>
+          </DialogDescription>
         </DialogHeader>
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4 pt-1">
-          <div className="flex flex-col gap-1.5">
-            <label className="text-[12px] text-muted-foreground">
-              From <span className="font-mono text-foreground">{fromBranch}</span>
-            </label>
-            <input
-              autoFocus
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="branch-name"
-              className="h-9 rounded-md border border-border bg-background px-3 text-[13px] font-mono outline-none focus:ring-1 focus:ring-primary/50"
-            />
-          </div>
+        <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+          <input
+            autoFocus
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Branch name"
+            aria-label="Branch name"
+            className={`${TEXT_FIELD} font-mono`}
+          />
           <DialogFooter>
-            <button
-              type="button"
-              onClick={() => { setName(''); onClose() }}
-              className="h-8 px-4 rounded-md text-[12px] text-muted-foreground hover:bg-muted transition-colors"
-            >
+            <button type="button" onClick={() => { setName(''); onClose() }} className={BUTTON}>
               Cancel
             </button>
-            <button
-              type="submit"
-              disabled={!name.trim()}
-              className="h-8 px-4 rounded-md bg-primary text-primary-foreground text-[12px] font-medium hover:bg-primary/90 transition-colors disabled:opacity-40"
-            >
-              Create & checkout
+            <button type="submit" disabled={!name.trim()} className={ACCENT_BUTTON}>
+              Create and check out
             </button>
           </DialogFooter>
         </form>

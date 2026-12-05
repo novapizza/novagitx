@@ -1,63 +1,54 @@
-import { useEffect, useRef } from 'react'
-import { toast } from '@/hooks/use-toast'
-import { ToastAction } from '@/components/ui/toast'
+import { useEffect, useRef, useState } from 'react'
+import { toast, dismissToast } from '@/lib/toast'
 import type { UpdateStatus } from '@/api/git'
 
 /**
- * Subscribes to auto-update status from the main process and surfaces it as toasts.
- * The only actionable state is `downloaded` — it offers a "Restart" button that
- * quits and installs the staged update. Other states are quiet or informational.
+ * Subscribes to auto-update status from the main process and shows it as
+ * toasts (Nova › Toasts, Updates and release notes). Returns the version
+ * that's downloaded and waiting, for the update toast with Restart, which
+ * App stacks above the other toasts until it's closed.
  *
- * Background checks stay silent on "up to date"/error to avoid launch noise. A
- * user-initiated check from the "Check for Updates…" menu item flips a one-shot
- * manual flag (via `onManualUpdateCheck`) so its result is always surfaced.
+ * Background checks stay quiet on "up to date" and on errors. A check from
+ * the "Check for Updates…" menu item sets a one-shot manual flag (via
+ * `onManualUpdateCheck`) so its result always shows.
  */
-export function useAutoUpdate(): void {
+export function useAutoUpdate(): { readyVersion: string | null; dismiss: () => void } {
   const manualRef = useRef(false)
+  const waitToast = useRef<number | null>(null)
+  const [readyVersion, setReadyVersion] = useState<string | null>(null)
 
   useEffect(() => {
     const offManual = window.appOS.onManualUpdateCheck(() => {
       manualRef.current = true
-      toast({ title: 'Checking for updates…' })
+      waitToast.current = toast('Checking for updates…', { kind: 'progress' })
     })
 
     const offStatus = window.appOS.onUpdateStatus((status: UpdateStatus) => {
       const manual = manualRef.current
-      // Any terminal result ends the manual window.
+      // Any result ends the manual window.
       if (status.state !== 'checking') manualRef.current = false
 
       switch (status.state) {
         case 'available':
-          toast({
-            title: `Update available — v${status.version}`,
-            description: 'Downloading in the background…',
-          })
+          waitToast.current = toast(`Downloading NovaGitX ${status.version}…`, { kind: 'progress' })
           break
         case 'downloaded':
-          toast({
-            title: `Update ready — v${status.version}`,
-            description: 'Restart to finish installing.',
-            duration: Infinity,
-            action: (
-              <ToastAction altText="Restart now" onClick={() => window.appOS.installUpdate()}>
-                Restart
-              </ToastAction>
-            ),
-          })
+          if (waitToast.current !== null) { dismissToast(); waitToast.current = null }
+          setReadyVersion(status.version)
           break
         case 'error':
-          // Background failures are usually transient (offline, etc.) — only show
-          // on a user-initiated check to avoid noise on launch.
           if (manual) {
-            toast({
-              title: 'Update check failed',
-              description: status.message,
-              variant: 'destructive',
-            })
+            toast("Couldn't check for updates", { kind: 'error', detail: status.message })
+          } else if (waitToast.current !== null) {
+            // A background download failed: don't leave its wait showing.
+            dismissToast()
           }
+          waitToast.current = null
           break
         case 'not-available':
-          if (manual) toast({ title: "You're up to date" })
+          if (manual) toast('NovaGitX is up to date')
+          else if (waitToast.current !== null) dismissToast()
+          waitToast.current = null
           break
       }
     })
@@ -67,4 +58,6 @@ export function useAutoUpdate(): void {
       offStatus()
     }
   }, [])
+
+  return { readyVersion, dismiss: () => setReadyVersion(null) }
 }

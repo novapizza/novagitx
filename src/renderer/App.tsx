@@ -1,13 +1,13 @@
 import { useEffect } from 'react'
 import { QueryClient, QueryClientProvider, MutationCache } from '@tanstack/react-query'
-import { Toaster as Sonner } from '@/components/ui/sonner'
-import { Toaster } from '@/components/ui/toaster'
-import { TooltipProvider } from '@/components/ui/tooltip'
+import { TooltipLayer } from '@/components/nova/TooltipLayer'
+import { ToastHost, ToastBox, ToastSlot, TOAST_ACTION } from '@/components/nova/Toast'
 import { useRepoStore } from '@/store/repoStore'
 import { ThemeProvider } from '@/ThemeContext'
 import { useAutoUpdate } from '@/hooks/useAutoUpdate'
 import { installGlobalShortcuts } from '@/hooks/useShortcut'
-import { toast } from '@/hooks/use-toast'
+import { toast } from '@/lib/toast'
+import { useNativeManners } from '@/hooks/useNativeManners'
 import { describeGitError } from '@/lib/gitError'
 import Welcome from './pages/Welcome'
 import Repository from './pages/Repository'
@@ -22,7 +22,7 @@ const queryClient = new QueryClient({
   mutationCache: new MutationCache({
     onError: (error) => {
       const { title, description } = describeGitError(error)
-      toast({ variant: 'destructive', title, description })
+      toast(title, { kind: 'error', detail: description })
     },
   }),
   defaultOptions: {
@@ -41,18 +41,32 @@ function AppContent() {
   const { repoInfo, setRepo } = useRepoStore()
   useEffect(() => window.appOS.onRepoOpenedFromOS(setRepo), [setRepo])
   useEffect(() => installGlobalShortcuts(), [])
-  useAutoUpdate()
-  return repoInfo ? <Repository /> : <Welcome />
+  useNativeManners()
+  const update = useAutoUpdate()
+  return (
+    <>
+      {repoInfo ? <Repository /> : <Welcome />}
+      <ToastHost>
+        {update.readyVersion && (
+          <ToastSlot key={update.readyVersion}>
+            <ToastBox
+              kind="info"
+              message="New update downloaded"
+              action={<button type="button" className={TOAST_ACTION} onClick={() => window.appOS.installUpdate()}>Restart</button>}
+              onClose={update.dismiss}
+            />
+          </ToastSlot>
+        )}
+      </ToastHost>
+      <TooltipLayer />
+    </>
+  )
 }
 
 const App = () => (
   <QueryClientProvider client={queryClient}>
     <ThemeProvider>
-      <TooltipProvider>
-        <Toaster />
-        <Sonner />
         <AppContent />
-      </TooltipProvider>
     </ThemeProvider>
   </QueryClientProvider>
 )

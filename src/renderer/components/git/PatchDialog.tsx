@@ -1,8 +1,10 @@
 import { useState } from 'react'
-import { FileText } from 'lucide-react'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import { usePatchMutations } from '@/hooks/useRepo'
 import { gitApi } from '@/api/git'
+import { MessageBox } from '@/components/nova/Feedback'
+import { Group, Row, Select, Toggle } from '@/components/nova/SettingsRows'
+import { BUTTON, ACCENT_BUTTON, TEXT_FIELD } from '@/components/nova/button-classes'
 
 interface Props {
   open: boolean
@@ -12,6 +14,8 @@ interface Props {
   currentBranch: string | null
   mode: 'format' | 'apply'
 }
+
+const LABEL = 'text-xs font-medium text-fg-secondary'
 
 export function PatchDialog({ open, onOpenChange, repoPath, branches, currentBranch, mode }: Props) {
   const [base, setBase] = useState('')
@@ -55,106 +59,105 @@ export function PatchDialog({ open, onOpenChange, repoPath, branches, currentBra
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[480px]">
+      <DialogContent className="max-w-[min(480px,calc(100vw-32px))]">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <FileText className="size-4" />
-            {mode === 'format' ? 'Format Patch' : 'Apply Patch'}
-          </DialogTitle>
+          <DialogTitle>{mode === 'format' ? 'Format patch' : 'Apply patch'}</DialogTitle>
         </DialogHeader>
 
         {mode === 'format' ? (
-          <div className="flex flex-col gap-3 pt-1">
-            <div className="flex flex-col gap-1.5">
-              <label className="text-[12px] text-muted-foreground">Since branch / commit</label>
-              <select
+          <>
+            <div className="flex flex-col gap-2">
+              <span className={LABEL}>Since branch</span>
+              <Select
                 value={base}
-                onChange={(e) => setBase(e.target.value)}
-                className="h-9 rounded-md border border-border bg-background px-3 text-[13px] font-mono outline-none focus:ring-1 focus:ring-primary/50"
-              >
-                <option value="">— select base —</option>
-                {available.map((b) => <option key={b} value={b}>{b}</option>)}
-              </select>
+                onChange={setBase}
+                options={available.map((b) => ({ value: b, label: b }))}
+                label="Since branch"
+                placeholder="Pick a branch"
+                className="font-mono"
+              />
             </div>
-            <div className="flex flex-col gap-1.5">
-              <label className="text-[12px] text-muted-foreground">Output directory</label>
-              <div className="flex gap-2">
+            <div className="flex flex-col gap-2">
+              <label htmlFor="patch-output" className={LABEL}>Output folder</label>
+              <div className="flex gap-3">
                 <input
+                  id="patch-output"
                   value={outputDir}
                   onChange={(e) => setOutputDir(e.target.value)}
                   placeholder="/path/to/patches"
-                  className="flex-1 h-9 rounded-md border border-border bg-background px-3 text-[12.5px] font-mono outline-none focus:ring-1 focus:ring-primary/50"
+                  className={`${TEXT_FIELD} flex-1 min-w-0 font-mono`}
                 />
-                <button
-                  type="button"
-                  onClick={pickDir}
-                  className="h-9 px-3 rounded-md border border-border text-[12px] hover:bg-muted transition-colors"
-                >
+                <button type="button" onClick={pickDir} className={BUTTON}>
                   Browse…
                 </button>
               </div>
             </div>
             {result && (
-              <div className="bg-muted rounded-md p-2 space-y-0.5">
-                <p className="text-[11px] text-muted-foreground mb-1">{result.length} patch file{result.length !== 1 ? 's' : ''} created:</p>
-                {result.map((f, i) => <div key={i} className="text-[11px] font-mono truncate">{f}</div>)}
-              </div>
+              <MessageBox
+                kind="success"
+                title={`${result.length} patch ${result.length !== 1 ? 'files' : 'file'} created`}
+                detail={result.length > 0 && (
+                  <span className="block font-mono">
+                    {result.map((f, i) => <span key={i} className="block truncate">{f}</span>)}
+                  </span>
+                )}
+              />
             )}
-            {error && <p className="text-[12px] text-destructive">{error}</p>}
-            <DialogFooter className="pt-1">
-              <button type="button" onClick={() => onOpenChange(false)} className="h-8 px-4 rounded-md text-[12px] text-muted-foreground hover:bg-muted transition-colors">
+            {error && <MessageBox kind="error" title="Couldn't export patches" detail={error} />}
+            <DialogFooter>
+              <button type="button" onClick={() => onOpenChange(false)} className={BUTTON}>
                 {result ? 'Close' : 'Cancel'}
               </button>
               {!result && (
                 <button
                   onClick={handleFormat}
                   disabled={!base || !outputDir || formatPatch.isPending}
-                  className="h-8 px-4 rounded-md bg-primary text-primary-foreground text-[12px] font-medium hover:bg-primary/90 disabled:opacity-40"
+                  className={ACCENT_BUTTON}
                 >
-                  {formatPatch.isPending ? 'Exporting…' : 'Export Patches'}
+                  {formatPatch.isPending ? 'Exporting…' : 'Export patches'}
                 </button>
               )}
             </DialogFooter>
-          </div>
+          </>
         ) : (
-          <div className="flex flex-col gap-3 pt-1">
-            <div className="flex flex-col gap-1.5">
-              <label className="text-[12px] text-muted-foreground">Patch file</label>
-              <div className="flex gap-2">
+          <>
+            <div className="flex flex-col gap-2">
+              <label htmlFor="patch-file" className={LABEL}>Patch file</label>
+              <div className="flex gap-3">
                 <input
+                  id="patch-file"
                   value={patchPath}
                   onChange={(e) => setPatchPath(e.target.value)}
                   placeholder="/path/to/file.patch"
-                  className="flex-1 h-9 rounded-md border border-border bg-background px-3 text-[12.5px] font-mono outline-none focus:ring-1 focus:ring-primary/50"
+                  className={`${TEXT_FIELD} flex-1 min-w-0 font-mono`}
                 />
-                <button
-                  type="button"
-                  onClick={pickFile}
-                  className="h-9 px-3 rounded-md border border-border text-[12px] hover:bg-muted transition-colors"
-                >
+                <button type="button" onClick={pickFile} className={BUTTON}>
                   Browse…
                 </button>
               </div>
             </div>
-            <label className="flex items-center gap-2 text-[12.5px] cursor-pointer">
-              <input type="checkbox" checked={useAm} onChange={(e) => setUseAm(e.target.checked)} />
-              Use <span className="font-mono text-primary">git am</span>
-              <span className="text-muted-foreground">(preserves author/date; uncheck for git apply)</span>
-            </label>
-            {error && <p className="text-[12px] text-destructive">{error}</p>}
-            <DialogFooter className="pt-1">
-              <button type="button" onClick={() => onOpenChange(false)} className="h-8 px-4 rounded-md text-[12px] text-muted-foreground hover:bg-muted transition-colors">
+            <Group>
+              <Row
+                label={<>Use <span className="font-mono">git am</span></>}
+                description="Keeps each commit's author and date"
+              >
+                <Toggle checked={useAm} onChange={setUseAm} label="Use git am" />
+              </Row>
+            </Group>
+            {error && <MessageBox kind="error" title="Couldn't apply patch" detail={error} />}
+            <DialogFooter>
+              <button type="button" onClick={() => onOpenChange(false)} className={BUTTON}>
                 Cancel
               </button>
               <button
                 onClick={handleApply}
                 disabled={!patchPath || applyPatch.isPending}
-                className="h-8 px-4 rounded-md bg-primary text-primary-foreground text-[12px] font-medium hover:bg-primary/90 disabled:opacity-40"
+                className={ACCENT_BUTTON}
               >
-                {applyPatch.isPending ? 'Applying…' : 'Apply Patch'}
+                {applyPatch.isPending ? 'Applying…' : 'Apply patch'}
               </button>
             </DialogFooter>
-          </div>
+          </>
         )}
       </DialogContent>
     </Dialog>
