@@ -1,13 +1,17 @@
 import { useState } from 'react'
-import { GitPullRequest, GitMerge, Plus, RotateCw, ExternalLink, ArrowLeft, Loader2, GitPullRequestDraft } from 'lucide-react'
+import { GitPullRequest, GitPullRequestClosed, GitMerge, Plus, RotateCw, ExternalLink, GitPullRequestDraft } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import {
   usePullRequests, usePullRequestDetail, usePullRequestMutations,
   useGitHubAccounts, useActiveAccountId,
 } from '@/hooks/useGitHub'
 import { useGitHubStore } from '@/store/githubStore'
-import { PanelShell, PanelLoading, PanelMessage, NotSignedIn, NotGitHubRepo, StateFilter } from './panelShared'
+import { PanelShell, PanelHeader, PanelLoading, PanelEmpty, NotSignedIn, NotGitHubRepo, StateFilter, StatusTag } from './panelShared'
 import { CreatePRDialog } from './CreatePRDialog'
+import { Icon } from '@/components/nova/Icon'
+import { MessageBox } from '@/components/nova/Feedback'
+import { Segmented } from '@/components/nova/Segmented'
+import { ACCENT_BUTTON, BUTTON, ICON_BUTTON } from '@/components/nova/button-classes'
 import type { GhPullRequest, MergeMethod } from '@/types/github'
 
 interface Props {
@@ -33,7 +37,6 @@ export function PullRequestsPanel(props: Props) {
   const qc = useQueryClient()
 
   const signedIn = (accounts?.accounts.length ?? 0) > 0
-  const icon = <GitPullRequest className="size-3.5" />
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['gh', accountId, 'prs', owner, repo] })
 
@@ -50,37 +53,39 @@ export function PullRequestsPanel(props: Props) {
   return (
     <PanelShell
       title="Pull requests"
-      icon={icon}
       onClose={onClose}
+      bar={signedIn && isGitHub ? <StateFilter value={state} onChange={setState} /> : undefined}
       actions={
         <>
-          <StateFilter value={state} onChange={setState} />
-          <button onClick={() => setCreateOpen(true)} title="New pull request"
-            className="h-6 w-6 flex items-center justify-center rounded-md text-muted-foreground hover:bg-muted transition-colors">
-            <Plus className="size-3.5" />
+          <button onClick={() => setCreateOpen(true)} className={ICON_BUTTON} data-tip="New" aria-label="New pull request">
+            <Icon icon={Plus} size={16} />
           </button>
-          <button onClick={refresh} title="Refresh"
-            className="h-6 w-6 flex items-center justify-center rounded-md text-muted-foreground hover:bg-muted transition-colors">
-            <RotateCw className="size-3.5" />
+          <button onClick={refresh} className={ICON_BUTTON} data-tip="Refresh" aria-label="Refresh pull requests">
+            <Icon icon={RotateCw} size={16} />
           </button>
         </>
       }
     >
       {!signedIn ? <NotSignedIn />
         : !isGitHub ? <NotGitHubRepo />
-        : list.isLoading ? <PanelLoading />
-        : (list.data?.length ?? 0) === 0 ? <PanelMessage>No {state} pull requests.</PanelMessage>
+        : list.isLoading ? <PanelLoading label="Loading pull requests…" />
+        : list.isError ? (
+          <MessageBox kind="error" title="Couldn't load pull requests" detail={(list.error as Error)?.message} className="m-2.5" />
+        )
+        : (list.data?.length ?? 0) === 0 ? (
+          <PanelEmpty icon={GitPullRequest} label={state === 'all' ? 'No pull requests' : `No ${state} pull requests`} />
+        )
         : (
-          <ul className="divide-y divide-border/60">
+          <ul>
             {list.data!.map((pr) => (
-              <li key={pr.number}>
+              <li key={pr.number} className="border-b border-line-subtle">
                 <button onClick={() => setSelected(pr.number)}
-                  className="w-full text-left px-3 py-2.5 hover:bg-muted/50 transition-colors flex gap-2.5">
+                  className="hover-overlay w-full min-h-[52px] px-2.5 py-2 flex items-center gap-2.5 text-left">
                   <PrStateIcon pr={pr} />
                   <div className="min-w-0 flex-1">
-                    <div className="text-[12.5px] font-medium truncate">{pr.title}</div>
-                    <div className="text-[11px] text-muted-foreground truncate">
-                      #{pr.number} · {pr.user.login} · {pr.headRef} → {pr.baseRef}
+                    <div className="text-[11px] font-medium text-fg truncate">{pr.title}</div>
+                    <div className="text-[11px] font-medium text-fg-secondary truncate">
+                      #{pr.number}, {pr.user.login}, {pr.headRef} → {pr.baseRef}
                     </div>
                   </div>
                 </button>
@@ -103,13 +108,18 @@ export function PullRequestsPanel(props: Props) {
   )
 }
 
-function PrStateIcon({ pr }: { pr: GhPullRequest }) {
-  if (pr.merged) return <GitMerge className="size-4 shrink-0 mt-0.5 text-purple-500" />
-  if (pr.draft) return <GitPullRequestDraft className="size-4 shrink-0 mt-0.5 text-muted-foreground" />
-  return <GitPullRequest className={`size-4 shrink-0 mt-0.5 ${pr.state === 'open' ? 'text-green-500' : 'text-red-500'}`} />
+function PrStateIcon({ pr, bare }: { pr: GhPullRequest; bare?: boolean }) {
+  if (pr.merged) return <StatusTag icon={GitMerge} tone="grey" tip="Merged" bare={bare} />
+  if (pr.draft) return <StatusTag icon={GitPullRequestDraft} tone="grey" tip="Draft" bare={bare} />
+  if (pr.state === 'open') return <StatusTag icon={GitPullRequest} tone="success" tip="Open" bare={bare} />
+  return <StatusTag icon={GitPullRequestClosed} tone="grey" tip="Closed" bare={bare} />
 }
 
-const MERGE_METHODS: MergeMethod[] = ['merge', 'squash', 'rebase']
+const MERGE_METHODS: { key: MergeMethod; label: string }[] = [
+  { key: 'merge', label: 'Merge' },
+  { key: 'squash', label: 'Squash' },
+  { key: 'rebase', label: 'Rebase' },
+]
 
 function PullRequestDetail({ owner, repo, number, onBack }: Props & { number: number; onBack: () => void }) {
   const detail = usePullRequestDetail(owner, repo, number)
@@ -119,69 +129,68 @@ function PullRequestDetail({ owner, repo, number, onBack }: Props & { number: nu
   const pr = detail.data
 
   return (
-    <div className="h-full flex flex-col min-h-0">
-      <div className="h-9 shrink-0 border-b border-border flex items-center gap-2 px-2 bg-titlebar/60">
-        <button onClick={onBack} className="h-6 w-6 flex items-center justify-center rounded-md text-muted-foreground hover:bg-muted">
-          <ArrowLeft className="size-3.5" />
-        </button>
-        <span className="text-[12px] font-semibold truncate">#{number}</span>
-        {pr && (
-          <button onClick={() => window.appOS.openExternal(pr.htmlUrl)} title="Open on GitHub"
-            className="ml-auto h-6 w-6 flex items-center justify-center rounded-md text-muted-foreground hover:bg-muted">
-            <ExternalLink className="size-3.5" />
+    <div className="h-full flex flex-col min-h-0 bg-toolbar">
+      <PanelHeader
+        title={`#${number}`}
+        onBack={onBack}
+        actions={pr && (
+          <button onClick={() => window.appOS.openExternal(pr.htmlUrl)} className={`${ICON_BUTTON} cursor-pointer`}
+            data-tip="Open" aria-label="Open on GitHub">
+            <Icon icon={ExternalLink} size={16} />
           </button>
         )}
-      </div>
+      />
 
-      <div className="flex-1 min-h-0 overflow-y-auto scrollbar-mac p-3 space-y-3">
-        {detail.isLoading || !pr ? <PanelLoading /> : (
+      <div className="flex-1 min-h-0 overflow-y-auto scrollbar-mac p-2.5 flex flex-col gap-3">
+        {detail.isError ? (
+          <MessageBox kind="error" title="Couldn't load pull request" detail={(detail.error as Error)?.message} />
+        ) : detail.isLoading || !pr ? <PanelLoading label="Loading pull request…" /> : (
           <>
-            <h2 className="text-[14px] font-semibold leading-snug">{pr.title}</h2>
-            <div className="text-[11px] text-muted-foreground">
-              {pr.user.login} wants to merge <span className="font-mono">{pr.headRef}</span> into{' '}
-              <span className="font-mono">{pr.baseRef}</span>
+            <div className="flex items-start gap-2">
+              <span className="pt-0.5"><PrStateIcon pr={pr} bare /></span>
+              <h2 className="min-w-0 text-sm font-semibold text-fg">{pr.title}</h2>
             </div>
-            <div className="flex flex-wrap gap-2 text-[11px]">
-              <Stat label="State" value={pr.merged ? 'merged' : pr.state} />
+            <p className="text-xs text-fg-secondary">
+              {pr.user.login} wants to merge <span className="font-medium text-fg">{pr.headRef}</span> into{' '}
+              <span className="font-medium text-fg">{pr.baseRef}</span>
+            </p>
+            <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 items-baseline">
+              <Stat label="State" value={pr.merged ? 'Merged' : pr.state === 'open' ? 'Open' : 'Closed'} />
               <Stat label="Files" value={String(pr.changedFiles)} />
-              <Stat label="+/−" value={`+${pr.additions} −${pr.deletions}`} />
+              <Stat label="Lines" value={
+                <>
+                  <span className="text-success-text">+{pr.additions}</span>{' '}
+                  <span className="text-danger-text">−{pr.deletions}</span>
+                </>
+              } />
               <Stat label="Comments" value={String(pr.comments)} />
-            </div>
+            </dl>
             {pr.body && (
-              <p className="text-[12px] whitespace-pre-wrap text-foreground/90 border-t border-border/60 pt-2">
+              <p className="text-xs text-fg-secondary whitespace-pre-wrap break-words border-t border-line-subtle pt-3">
                 {pr.body}
               </p>
             )}
 
             {pr.state === 'open' && !pr.merged && (
-              <div className="border-t border-border/60 pt-3 space-y-2">
-                <div className="flex items-center gap-1.5">
-                  {MERGE_METHODS.map((m) => (
-                    <button key={m} onClick={() => setMergeMethod(m)}
-                      className={`px-2 py-0.5 rounded-md text-[11px] capitalize transition-colors ${
-                        mergeMethod === m ? 'bg-primary/15 text-primary font-medium' : 'text-muted-foreground hover:bg-muted'
-                      }`}>
-                      {m}
-                    </button>
-                  ))}
-                </div>
-                <div className="flex items-center gap-2">
+              <div className="border-t border-line-subtle pt-3 flex flex-col gap-3">
+                <Segmented value={mergeMethod} onChange={setMergeMethod} options={MERGE_METHODS} stretch />
+                <div className="flex items-center gap-3">
                   <button
                     onClick={() => merge.mutate({ num: number, method: mergeMethod })}
                     disabled={merge.isPending || pr.mergeable === false}
-                    className="flex items-center gap-1.5 h-8 px-3 rounded-md bg-primary text-primary-foreground text-[12px] font-medium hover:bg-primary/90 transition-colors disabled:opacity-40">
-                    {merge.isPending && <Loader2 className="size-3.5 animate-spin" />}
-                    <GitMerge className="size-3.5" /> Merge
+                    className={ACCENT_BUTTON}>
+                    <Icon icon={GitMerge} size={16} />
+                    {merge.isPending ? 'Merging…' : 'Merge'}
                   </button>
                   <button
                     onClick={() => setState.mutate({ num: number, state: 'closed' })}
                     disabled={setState.isPending}
-                    className="h-8 px-3 rounded-md text-[12px] text-muted-foreground hover:bg-muted transition-colors disabled:opacity-40">
-                    Close
+                    className={BUTTON}>
+                    Close pull request
                   </button>
                 </div>
                 {pr.mergeable === false && (
-                  <p className="text-[11px] text-destructive">This branch has conflicts that must be resolved.</p>
+                  <MessageBox kind="warning" title="This branch has conflicts" detail="Resolve them before merging." />
                 )}
               </div>
             )}
@@ -192,10 +201,11 @@ function PullRequestDetail({ owner, repo, number, onBack }: Props & { number: nu
   )
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function Stat({ label, value }: { label: string; value: React.ReactNode }) {
   return (
-    <span className="px-2 py-0.5 rounded bg-muted text-foreground/80">
-      {label}: <span className="font-medium">{value}</span>
-    </span>
+    <>
+      <dt className="text-[10px] font-medium text-fg-secondary">{label}</dt>
+      <dd className="text-[11px] font-medium text-fg tabular-nums">{value}</dd>
+    </>
   )
 }

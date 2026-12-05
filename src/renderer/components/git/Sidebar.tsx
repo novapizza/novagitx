@@ -1,7 +1,9 @@
-import { ChevronRight, GitBranch, Cloud, Tag, Archive, Folder, GitMerge, Trash2, Plus, RotateCcw, FolderOpen, ChevronDown, Pencil, Upload, ArrowDownToLine, Link, Scissors, X } from 'lucide-react'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
+import {
+  ChevronRight, ChevronDown, GitBranch, Cloud, Tag, Archive, Folder, FilePen, Trash2, Plus,
+  RotateCcw, FolderOpen, Pencil, Upload, ArrowDownToLine, Link, Scissors, X,
+} from 'lucide-react'
 import type { RefGroups, GitRef } from '@/types/git'
-import { initials, hashColor } from '@/types/git'
 import {
   ContextMenu,
   ContextMenuContent,
@@ -16,9 +18,21 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { Icon, type IconComponent } from '@/components/nova/Icon'
+import { Avatar } from '@/components/nova/Avatar'
+import { BUTTON } from '@/components/nova/button-classes'
+import { MenuOpenStrip } from '@/components/git/TitleBar'
 import { useRepoStore } from '@/store/repoStore'
 import { useUiStore } from '@/store/uiStore'
 import { gitApi } from '@/api/git'
+
+/* The sidebar (design/STYLEGUIDE.md › Sidebar): bg-toolbar, 28px rows like
+   Nova's menu rows, folds with a 14px chevron, the checked-out branch in
+   the accent. */
+
+/** Row indent: the row's own 10px (px-2.5), then 16px per level, one icon
+ *  and its gap. */
+const indent = (depth: number) => 10 + depth * 16
 
 // A node in the branch name tree. Leaves carry a `branch`; folders carry `children`.
 // Git refs can't be both a path and a prefix (e.g. `feat` and `feat/x` can't coexist),
@@ -75,22 +89,20 @@ interface BranchTreeProps {
 
 function BranchTree(props: BranchTreeProps) {
   const { nodes, depth, currentBranch, onCheckout, onCreateBranch, onDeleteBranch, onRenameBranch, onSetUpstream } = props
-  // 12px base (matches the flat pl-3) + 14px per nesting level.
-  const indentPx = 12 + depth * 14
   return (
     <>
       {nodes.map((node) =>
         node.children.length ? (
-          <BranchFolder key={node.path} label={node.name} indentPx={indentPx}>
+          <FolderRow key={node.path} label={node.name} depth={depth}>
             <BranchTree {...props} nodes={node.children} depth={depth + 1} />
-          </BranchFolder>
+          </FolderRow>
         ) : (
           node.branch && (
             <BranchItem
               key={node.path}
               branch={node.branch}
               label={node.name}
-              indentPx={indentPx}
+              depth={depth}
               active={node.branch.name === currentBranch}
               onCheckout={() => onCheckout(node.branch!.name)}
               onCreateFrom={() => onCreateBranch(node.branch!.name)}
@@ -112,26 +124,23 @@ interface RemoteBranchTreeProps {
   onCheckoutRemote?: (remoteBranch: string) => void
 }
 
-// Same folder-tree rendering as BranchTree, but leaves are RemoteBranchItems.
-// Branches sit one level under the remote's Group, so the base indent is deeper.
+// Same folder tree as BranchTree, but leaves are RemoteBranchItems.
 function RemoteBranchTree(props: RemoteBranchTreeProps) {
   const { nodes, depth, onSelectRef, onCheckoutRemote } = props
-  // 28px base (matches the flat pl-7) + 14px per nesting level.
-  const indentPx = 28 + depth * 14
   return (
     <>
       {nodes.map((node) =>
         node.children.length ? (
-          <BranchFolder key={node.path} label={node.name} indentPx={indentPx}>
+          <FolderRow key={node.path} label={node.name} depth={depth}>
             <RemoteBranchTree {...props} nodes={node.children} depth={depth + 1} />
-          </BranchFolder>
+          </FolderRow>
         ) : (
           node.branch && (
             <RemoteBranchItem
               key={node.path}
               branch={node.branch}
               label={node.name}
-              indentPx={indentPx}
+              depth={depth}
               onSelect={onSelectRef ? () => onSelectRef(node.branch!.objectId) : undefined}
               onCheckout={
                 onCheckoutRemote
@@ -146,20 +155,36 @@ function RemoteBranchTree(props: RemoteBranchTreeProps) {
   )
 }
 
-function BranchFolder({ label, indentPx, children }: { label: string; indentPx: number; children: React.ReactNode }) {
+/** A 28px sidebar row: 16px icon, label at the Control rank. */
+const ROW = 'w-full h-7 flex items-center gap-2 pr-2.5 rounded-md text-xs font-medium text-left'
+const ROW_REST = 'text-fg-secondary hover:bg-toolbar-hover hover:text-fg'
+const ROW_CURRENT = 'bg-accent text-on-accent'
+
+/** A folder of grouped branch names (or a remote): a fold row, chevron then
+ *  folder icon. */
+function FolderRow({ label, depth, children, onContext }: { label: string; depth: number; children: ReactNode; onContext?: ReactNode }) {
   const [open, setOpen] = useState(true)
+  const row = (
+    <button
+      onClick={() => setOpen((o) => !o)}
+      style={{ paddingLeft: indent(depth) - 2 }}
+      className={`${ROW} ${ROW_REST} gap-0.5`}
+      aria-expanded={open}
+    >
+      <Icon icon={open ? ChevronDown : ChevronRight} size={14} />
+      <Icon icon={Folder} size={16} className="text-fg-tertiary mr-1.5" />
+      <span className="truncate">{label}</span>
+    </button>
+  )
   return (
     <div>
-      <button
-        onClick={() => setOpen((o) => !o)}
-        style={{ paddingLeft: indentPx }}
-        className="w-full flex items-center gap-1 pr-2 py-1 rounded-md text-[12px] text-sidebar-foreground hover:bg-sidebar-hover"
-      >
-        <ChevronRight className={`size-3 shrink-0 transition-transform ${open ? 'rotate-90' : ''}`} />
-        <Folder className="size-3.5 shrink-0 text-graph-3" />
-        <span className="truncate font-medium">{label}</span>
-      </button>
-      {open && <div className="space-y-px">{children}</div>}
+      {onContext ? (
+        <ContextMenu>
+          <ContextMenuTrigger asChild>{row}</ContextMenuTrigger>
+          {onContext}
+        </ContextMenu>
+      ) : row}
+      {open && children}
     </div>
   )
 }
@@ -177,7 +202,9 @@ interface SidebarProps {
   onApplyStash: (ref: string) => void
   onDropStash: (ref: string) => void
   onShowStaging: () => void
-  hasChanges: boolean
+  /** The staging area is showing (Working tree is the current row). */
+  stagingShown?: boolean
+  changeCount: number
   onCheckoutRemote?: (remoteBranch: string) => void
   onSelectRef?: (objectId: string) => void
   onSetUpstream?: (branch: string) => void
@@ -199,7 +226,8 @@ export function Sidebar({
   onApplyStash,
   onDropStash,
   onShowStaging,
-  hasChanges,
+  stagingShown,
+  changeCount,
   onCheckoutRemote,
   onSelectRef,
   onSetUpstream,
@@ -207,8 +235,7 @@ export function Sidebar({
   onPopStash,
   width = 260,
 }: SidebarProps) {
-  const abbr = initials(repoName)
-  const { recentRepos, setRepo, removeRecent } = useRepoStore()
+  const { recentRepos, repoInfo, setRepo, removeRecent } = useRepoStore()
   const branchView = useUiStore((s) => s.branchView)
   const [switchLoading, setSwitchLoading] = useState(false)
 
@@ -241,75 +268,68 @@ export function Sidebar({
   const otherRepos = recentRepos.filter((r) => r.path !== recentRepos.find((x) => x.name === repoName)?.path)
 
   return (
-    <aside style={{ width }} className="vibrancy shrink-0 border-r border-sidebar-border flex flex-col">
-      <div className="px-3 pt-3 pb-2">
+    <aside style={{ width }} className="shrink-0 flex flex-col min-h-0 bg-toolbar border-r border-line">
+      <div className="p-2.5">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <button className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md bg-sidebar-hover/60 hover:bg-sidebar-hover transition-colors">
-              <div
-                className="size-6 rounded-md flex items-center justify-center text-[10px] font-bold text-primary-foreground shrink-0"
-                style={{ background: hashColor(repoName) }}
-              >
-                {abbr}
-              </div>
-              <div className="min-w-0 flex-1 text-left">
-                <div className="text-[12px] font-semibold text-sidebar-foreground truncate">{repoName}</div>
-                {currentBranch && (
-                  <div className="text-[10.5px] text-sidebar-muted truncate">{currentBranch}</div>
-                )}
-              </div>
-              <ChevronDown className="size-3.5 text-sidebar-muted shrink-0" />
+            <button
+              className={`${BUTTON} group/on relative w-full`}
+              data-tip={repoInfo?.path ?? repoName}
+              aria-label={`Repository: ${repoName}`}
+            >
+              <Avatar name={repoName} size={20} square />
+              <span className="min-w-0 flex-1 truncate text-left text-fg">{repoName}</span>
+              <Icon icon={ChevronDown} size={16} />
+              <MenuOpenStrip />
             </button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="w-[220px]">
+          <DropdownMenuContent className="w-[260px]">
             {otherRepos.map((r) => (
               <DropdownMenuItem
                 key={r.path}
                 onClick={() => switchToPath(r.path)}
                 disabled={switchLoading}
-                className="group flex items-center gap-2 py-2"
+                className="group/recent"
               >
-                <div className="flex flex-col items-start gap-0 min-w-0 flex-1">
-                  <span className="text-[12.5px] font-medium truncate w-full">{r.name}</span>
-                  <span className="text-[10.5px] text-muted-foreground font-mono truncate w-full">{r.path}</span>
-                </div>
+                <span className="min-w-0 flex-1 truncate">{r.name}</span>
                 <button
                   onClick={(e) => {
                     e.stopPropagation()
                     e.preventDefault()
                     removeRecent(r.path)
                   }}
-                  title="Remove from recent"
+                  data-tip="Remove"
                   aria-label={`Remove ${r.name} from recent`}
-                  className="p-1 rounded-md text-muted-foreground opacity-0 group-hover:opacity-100 hover:bg-muted hover:text-foreground transition-opacity shrink-0"
+                  className="w-5 h-5 -mr-1 inline-flex items-center justify-center rounded-md text-fg-tertiary hover:text-fg invisible group-hover/recent:visible group-data-[highlighted]/recent:visible"
                 >
-                  <X className="size-3.5" />
+                  <Icon icon={X} size={14} />
                 </button>
               </DropdownMenuItem>
             ))}
             {otherRepos.length > 0 && <DropdownMenuSeparator />}
-            <DropdownMenuItem onClick={openRepo} disabled={switchLoading}>
-              <FolderOpen className="size-3.5 mr-2" />
+            <DropdownMenuItem icon={FolderOpen} onClick={openRepo} disabled={switchLoading}>
               Open another repository…
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
 
-      <div className="flex-1 overflow-y-auto scrollbar-mac px-1.5 pb-3 space-y-3">
-        {/* Working tree shortcut */}
+      <div className="flex-1 min-h-0 overflow-y-auto px-2.5 pb-2.5 flex flex-col gap-3 [&>*]:shrink-0">
         <button
           onClick={onShowStaging}
-          className="w-full flex items-center gap-1.5 pl-3 pr-2 py-1 rounded-md text-[12px] transition-colors text-sidebar-foreground hover:bg-sidebar-hover"
+          style={{ paddingLeft: indent(0) }}
+          className={`${ROW} ${stagingShown ? ROW_CURRENT : ROW_REST}`}
         >
-          <GitMerge className="size-3.5 text-sidebar-muted" />
-          <span className="truncate">Working Tree</span>
-          {hasChanges && (
-            <span className="ml-auto size-2 rounded-full bg-graph-3 shrink-0" />
+          <Icon icon={FilePen} size={16} />
+          <span className="truncate">Working tree</span>
+          {changeCount > 0 && (
+            <span className={`ml-auto text-[10px] font-medium tabular-nums ${stagingShown ? '' : 'text-fg-secondary'}`}>
+              {changeCount}
+            </span>
           )}
         </button>
 
-        <Section icon={GitBranch} label="Branches" defaultOpen>
+        <Fold label="Branches">
           {branchView === 'grouped' ? (
             <BranchTree
               nodes={buildBranchTree(refs.branches)}
@@ -326,6 +346,7 @@ export function Sidebar({
               <BranchItem
                 key={b.completeName}
                 branch={b}
+                depth={0}
                 active={b.name === currentBranch}
                 onCheckout={() => onCheckout(b.name)}
                 onCreateFrom={() => onCreateBranch(b.name)}
@@ -335,20 +356,24 @@ export function Sidebar({
               />
             ))
           )}
-        </Section>
+        </Fold>
 
-        <Section icon={Cloud} label="Remotes" defaultOpen>
+        <Fold label="Remotes">
           {Object.entries(remoteGroups).map(([remote, branches]) => (
-            <Group
+            <FolderRow
               key={remote}
               label={remote}
-              defaultOpen
-              onPrune={onPruneRemote ? () => onPruneRemote(remote) : undefined}
+              depth={0}
+              onContext={onPruneRemote && (
+                <ContextMenuContent>
+                  <ContextMenuItem icon={Scissors} onClick={() => onPruneRemote(remote)}>Prune remote</ContextMenuItem>
+                </ContextMenuContent>
+              )}
             >
               {branchView === 'grouped' ? (
                 <RemoteBranchTree
                   nodes={buildBranchTree(branches)}
-                  depth={0}
+                  depth={1}
                   onSelectRef={onSelectRef}
                   onCheckoutRemote={onCheckoutRemote}
                 />
@@ -357,17 +382,18 @@ export function Sidebar({
                   <RemoteBranchItem
                     key={b.completeName}
                     branch={b}
+                    depth={1}
                     onSelect={onSelectRef ? () => onSelectRef(b.objectId) : undefined}
                     onCheckout={onCheckoutRemote ? () => onCheckoutRemote(b.completeName.replace('refs/remotes/', '')) : undefined}
                   />
                 ))
               )}
-            </Group>
+            </FolderRow>
           ))}
-        </Section>
+        </Fold>
 
         {refs.tags.length > 0 && (
-          <Section icon={Tag} label="Tags">
+          <Fold label="Tags">
             {refs.tags.map((t) => (
               <TagItem
                 key={t.completeName}
@@ -377,11 +403,11 @@ export function Sidebar({
                 onPush={onPushTag ? () => onPushTag(t.name) : undefined}
               />
             ))}
-          </Section>
+          </Fold>
         )}
 
         {refs.stashes.length > 0 && (
-          <Section icon={Archive} label="Stashes">
+          <Fold label="Stashes">
             {refs.stashes.map((s) => (
               <StashItem
                 key={s.completeName}
@@ -391,15 +417,51 @@ export function Sidebar({
                 onPop={onPopStash ? () => onPopStash(s.completeName) : undefined}
               />
             ))}
-          </Section>
+          </Fold>
         )}
       </div>
-
-      <div className="border-t border-sidebar-border px-3 py-2 flex items-center gap-2 text-[11px] text-sidebar-muted">
-        <span className="size-1.5 rounded-full bg-graph-2" />
-        {refs.branches.length} branches · {refs.tags.length} tags
-      </div>
     </aside>
+  )
+}
+
+/** A fold (Nova › Settings › Folds): the caption is a button at the Control
+ *  rank with a 14px chevron, right closed, down open. */
+function Fold({ label, children, defaultOpen = true }: { label: string; children: ReactNode; defaultOpen?: boolean }) {
+  const [open, setOpen] = useState(defaultOpen)
+  return (
+    <div>
+      <button
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        className="h-7 px-1 flex items-center gap-1 text-xs font-medium text-fg-secondary hover:text-fg"
+      >
+        <Icon icon={open ? ChevronDown : ChevronRight} size={14} />
+        {label}
+      </button>
+      {open && <div className="mt-0.5">{children}</div>}
+    </div>
+  )
+}
+
+function SidebarRow({ icon, label, depth, current, onClick, trailing }: {
+  icon: IconComponent
+  label: string
+  depth: number
+  current?: boolean
+  onClick?: () => void
+  trailing?: ReactNode
+}) {
+  return (
+    <button
+      onClick={onClick}
+      style={{ paddingLeft: indent(depth) }}
+      className={`${ROW} ${current ? ROW_CURRENT : ROW_REST}`}
+      aria-current={current || undefined}
+    >
+      <Icon icon={icon} size={16} />
+      <span className="truncate">{label}</span>
+      {trailing}
+    </button>
   )
 }
 
@@ -407,7 +469,7 @@ function BranchItem({
   branch,
   active,
   label,
-  indentPx = 12,
+  depth,
   onCheckout,
   onCreateFrom,
   onDelete,
@@ -417,65 +479,41 @@ function BranchItem({
   branch: GitRef
   active: boolean
   label?: string // shown instead of branch.name (grouped view shows the leaf segment)
-  indentPx?: number
+  depth: number
   onCheckout: () => void
   onCreateFrom: () => void
   onDelete: () => void
   onRename?: () => void
   onSetUpstream?: () => void
 }) {
+  const ahead = branch.ahead ?? 0
+  const behind = branch.behind ?? 0
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>
-        <button
-          onClick={onCheckout}
-          style={{ paddingLeft: indentPx }}
-          className={`w-full flex items-center gap-1.5 pr-2 py-1 rounded-md text-[12px] transition-colors ${
-            active
-              ? 'bg-sidebar-accent text-sidebar-accent-foreground font-semibold'
-              : 'text-sidebar-foreground hover:bg-sidebar-hover'
-          }`}
-        >
-          <GitBranch className={`size-3.5 shrink-0 ${active ? '' : 'text-sidebar-muted'}`} />
-          <span className="truncate">{label ?? branch.name}</span>
-          {(branch.ahead !== undefined || branch.behind !== undefined) && (
-            <span className={`ml-auto flex items-center gap-0.5 text-[10px] font-mono shrink-0 ${active ? 'text-primary-foreground/70' : 'text-sidebar-muted'}`}>
-              {branch.ahead !== undefined && branch.ahead > 0 && <span className="text-graph-2">↑{branch.ahead}</span>}
-              {branch.behind !== undefined && branch.behind > 0 && <span className="text-graph-3">↓{branch.behind}</span>}
-            </span>
-          )}
-        </button>
+        <div>
+          <SidebarRow
+            icon={GitBranch}
+            label={label ?? branch.name}
+            depth={depth}
+            current={active}
+            onClick={onCheckout}
+            trailing={(ahead > 0 || behind > 0) && (
+              <span className={`ml-auto shrink-0 flex items-center gap-1 text-[10px] font-medium tabular-nums ${active ? '' : 'text-fg-secondary'}`}>
+                {ahead > 0 && <span aria-label={`${ahead} ahead`}>↑{ahead}</span>}
+                {behind > 0 && <span aria-label={`${behind} behind`}>↓{behind}</span>}
+              </span>
+            )}
+          />
+        </div>
       </ContextMenuTrigger>
-      <ContextMenuContent className="w-48">
-        <ContextMenuItem onClick={onCheckout} disabled={active}>
-          <GitBranch className="size-3.5 mr-2" />
-          Checkout
-        </ContextMenuItem>
-        <ContextMenuItem onClick={onCreateFrom}>
-          <Plus className="size-3.5 mr-2" />
-          New branch from here
-        </ContextMenuItem>
-        {onRename && (
-          <ContextMenuItem onClick={onRename}>
-            <Pencil className="size-3.5 mr-2" />
-            Rename branch
-          </ContextMenuItem>
-        )}
-        {onSetUpstream && (
-          <ContextMenuItem onClick={onSetUpstream}>
-            <Link className="size-3.5 mr-2" />
-            Set upstream…
-          </ContextMenuItem>
-        )}
+      <ContextMenuContent className="w-52">
+        <ContextMenuItem icon={GitBranch} onClick={onCheckout} disabled={active}>Check out</ContextMenuItem>
+        <ContextMenuItem icon={Plus} onClick={onCreateFrom}>New branch from here…</ContextMenuItem>
+        {onRename && <ContextMenuItem icon={Pencil} onClick={onRename}>Rename branch…</ContextMenuItem>}
+        {onSetUpstream && <ContextMenuItem icon={Link} onClick={onSetUpstream}>Set upstream…</ContextMenuItem>}
         <ContextMenuSeparator />
-        <ContextMenuItem
-          onClick={onDelete}
-          disabled={active}
-          className="text-destructive focus:text-destructive"
-        >
-          <Trash2 className="size-3.5 mr-2" />
-          Delete branch
-        </ContextMenuItem>
+        <ContextMenuItem icon={Trash2} danger onClick={onDelete} disabled={active}>Delete branch</ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>
   )
@@ -495,110 +533,42 @@ function TagItem({
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>
-        <button
-          onClick={onSelect}
-          className="w-full flex items-center gap-1.5 pl-3 pr-2 py-1 rounded-md text-[12px] transition-colors text-sidebar-foreground hover:bg-sidebar-hover"
-        >
-          <Tag className="size-3.5 shrink-0 text-sidebar-muted" />
-          <span className="truncate">{tag.name}</span>
-        </button>
+        <div>
+          <SidebarRow icon={Tag} label={tag.name} depth={0} onClick={onSelect} />
+        </div>
       </ContextMenuTrigger>
-      <ContextMenuContent className="w-44">
-        {onPush && (
-          <ContextMenuItem onClick={onPush}>
-            <Upload className="size-3.5 mr-2" />
-            Push tag
-          </ContextMenuItem>
-        )}
+      <ContextMenuContent className="w-48">
+        {onPush && <ContextMenuItem icon={Upload} onClick={onPush}>Push tag</ContextMenuItem>}
         {onPush && onDelete && <ContextMenuSeparator />}
-        {onDelete && (
-          <ContextMenuItem onClick={onDelete} className="text-destructive focus:text-destructive">
-            <Trash2 className="size-3.5 mr-2" />
-            Delete tag
-          </ContextMenuItem>
-        )}
+        {onDelete && <ContextMenuItem icon={Trash2} danger onClick={onDelete}>Delete tag</ContextMenuItem>}
       </ContextMenuContent>
     </ContextMenu>
-  )
-}
-
-function Section({ icon: Icon, label, children, defaultOpen = true }: any) {
-  const [open, setOpen] = useState(defaultOpen)
-  return (
-    <div>
-      <button
-        onClick={() => setOpen((o: boolean) => !o)}
-        className="w-full flex items-center gap-1.5 px-2 py-1 text-[10.5px] uppercase tracking-wider font-semibold text-sidebar-muted hover:text-sidebar-foreground"
-      >
-        <ChevronRight className={`size-3 transition-transform ${open ? 'rotate-90' : ''}`} />
-        <Icon className="size-3" />
-        {label}
-      </button>
-      {open && <div className="mt-0.5 space-y-px">{children}</div>}
-    </div>
-  )
-}
-
-function Group({ label, children, defaultOpen = false, onPrune }: any) {
-  const [open, setOpen] = useState(defaultOpen)
-  return (
-    <div>
-      <ContextMenu>
-        <ContextMenuTrigger asChild>
-          <button
-            onClick={() => setOpen((o: boolean) => !o)}
-            className="w-full flex items-center gap-1 pl-3 pr-2 py-1 rounded-md text-[12px] text-sidebar-foreground hover:bg-sidebar-hover"
-          >
-            <ChevronRight className={`size-3 transition-transform ${open ? 'rotate-90' : ''}`} />
-            <Folder className="size-3.5 text-graph-3" />
-            <span className="font-medium">{label}</span>
-          </button>
-        </ContextMenuTrigger>
-        {onPrune && (
-          <ContextMenuContent className="w-40">
-            <ContextMenuItem onClick={onPrune}>
-              <Scissors className="size-3.5 mr-2" />
-              Prune remote
-            </ContextMenuItem>
-          </ContextMenuContent>
-        )}
-      </ContextMenu>
-      {open && <div className="space-y-px">{children}</div>}
-    </div>
   )
 }
 
 function RemoteBranchItem({
   branch,
   label,
-  indentPx = 28,
+  depth,
   onSelect,
   onCheckout,
 }: {
   branch: GitRef
   label?: string // shown instead of branch.name (grouped view shows the leaf segment)
-  indentPx?: number
+  depth: number
   onSelect?: () => void
   onCheckout?: () => void
 }) {
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>
-        <button
-          onClick={onSelect}
-          style={{ paddingLeft: indentPx }}
-          className="w-full flex items-center gap-1.5 pr-2 py-1 rounded-md text-[12px] transition-colors text-sidebar-foreground hover:bg-sidebar-hover"
-        >
-          <Cloud className="size-3.5 shrink-0 text-sidebar-muted" />
-          <span className="truncate">{label ?? branch.name}</span>
-        </button>
+        <div>
+          <SidebarRow icon={Cloud} label={label ?? branch.name} depth={depth} onClick={onSelect} />
+        </div>
       </ContextMenuTrigger>
       {onCheckout && (
-        <ContextMenuContent className="w-48">
-          <ContextMenuItem onClick={onCheckout}>
-            <ArrowDownToLine className="size-3.5 mr-2" />
-            Checkout tracking branch
-          </ContextMenuItem>
+        <ContextMenuContent className="w-52">
+          <ContextMenuItem icon={ArrowDownToLine} onClick={onCheckout}>Check out tracking branch</ContextMenuItem>
         </ContextMenuContent>
       )}
     </ContextMenu>
@@ -619,63 +589,16 @@ function StashItem({
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>
-        <button className="w-full flex items-center gap-1.5 pl-3 pr-2 py-1 rounded-md text-[12px] transition-colors text-sidebar-foreground hover:bg-sidebar-hover">
-          <Archive className="size-3.5 shrink-0 text-sidebar-muted" />
-          <span className="truncate">{stash.name}</span>
-        </button>
+        <div>
+          <SidebarRow icon={Archive} label={stash.name} depth={0} />
+        </div>
       </ContextMenuTrigger>
       <ContextMenuContent className="w-44">
-        {onPop && (
-          <ContextMenuItem onClick={onPop}>
-            <ArrowDownToLine className="size-3.5 mr-2" />
-            Pop stash
-          </ContextMenuItem>
-        )}
-        <ContextMenuItem onClick={onApply}>
-          <RotateCcw className="size-3.5 mr-2" />
-          Apply stash
-        </ContextMenuItem>
+        {onPop && <ContextMenuItem icon={ArrowDownToLine} onClick={onPop}>Pop stash</ContextMenuItem>}
+        <ContextMenuItem icon={RotateCcw} onClick={onApply}>Apply stash</ContextMenuItem>
         <ContextMenuSeparator />
-        <ContextMenuItem onClick={onDrop} className="text-destructive focus:text-destructive">
-          <Trash2 className="size-3.5 mr-2" />
-          Drop stash
-        </ContextMenuItem>
+        <ContextMenuItem icon={Trash2} danger onClick={onDrop}>Drop stash</ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>
-  )
-}
-
-function Item({
-  icon: Icon,
-  label,
-  muted,
-  active,
-  indent,
-  onClick,
-}: {
-  icon: any
-  label: string
-  muted?: string
-  active?: boolean
-  indent?: boolean
-  onClick?: () => void
-}) {
-  return (
-    <button
-      onClick={onClick}
-      className={`w-full flex items-center gap-1.5 ${indent ? 'pl-7' : 'pl-3'} pr-2 py-1 rounded-md text-[12px] transition-colors ${
-        active
-          ? 'bg-sidebar-accent text-sidebar-accent-foreground font-semibold'
-          : 'text-sidebar-foreground hover:bg-sidebar-hover'
-      }`}
-    >
-      <Icon className={`size-3.5 shrink-0 ${active ? '' : 'text-sidebar-muted'}`} />
-      <span className="truncate">{label}</span>
-      {muted && (
-        <span className={`ml-auto text-[10.5px] font-mono ${active ? 'text-primary-foreground/80' : 'text-sidebar-muted'}`}>
-          {muted}
-        </span>
-      )}
-    </button>
   )
 }

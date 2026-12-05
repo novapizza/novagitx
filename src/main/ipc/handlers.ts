@@ -1,4 +1,5 @@
 import { ipcMain, dialog, nativeTheme, BrowserWindow } from 'electron/main'
+import { applyThemeChrome, setChromeOverride, type Chrome } from '../themeChrome.js'
 import { shell } from 'electron'
 import { CHANNELS } from './channels.js'
 import { GitModule } from '../git/GitModule.js'
@@ -428,8 +429,12 @@ export function registerHandlers(): void {
     themeSource: nativeTheme.themeSource,
   }))
 
-  ipcMain.handle(CHANNELS.THEME_SET, (_, source: 'system' | 'light' | 'dark') => {
+  ipcMain.handle(CHANNELS.THEME_SET, (e, source: 'system' | 'light' | 'dark', chrome?: Chrome) => {
+    // The custom theme's window colours for this mode (null: the defaults).
+    if (source !== 'system') setChromeOverride(source, chrome ?? null)
     nativeTheme.themeSource = source
+    const win = BrowserWindow.fromWebContents(e.sender)
+    if (win && source !== 'system') applyThemeChrome(win, source)
   })
 
   // ── Worktrees ─────────────────────────────────────────────────────────────

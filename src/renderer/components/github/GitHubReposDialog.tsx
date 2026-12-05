@@ -1,11 +1,15 @@
 import { useState } from 'react'
-import { Github, Search, Lock, Star, GitFork, Loader2, Download } from 'lucide-react'
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Github, Search, Lock, Star, GitFork, LoaderCircle, Download, X } from 'lucide-react'
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import { gitApi } from '@/api/git'
 import { useMyRepos, useGitHubAccounts } from '@/hooks/useGitHub'
 import { useRepoStore } from '@/store/repoStore'
-import { toast } from '@/hooks/use-toast'
+import { toast } from '@/lib/toast'
 import { describeGitError } from '@/lib/gitError'
+import { Icon } from '@/components/nova/Icon'
+import { MessageBox, Wait, EmptyState } from '@/components/nova/Feedback'
+import { Toggle } from '@/components/nova/SettingsRows'
+import { BUTTON, TEXT_FIELD } from '@/components/nova/button-classes'
 import type { GhRepo } from '@/types/github'
 
 interface Props {
@@ -36,11 +40,11 @@ export function GitHubReposDialog({ open, onClose, onRequireSignIn }: Props) {
     try {
       const info = await gitApi.cloneRepo(useSsh ? repo.sshUrl : repo.cloneUrl, destination)
       setRepo(info)
-      toast({ title: 'Cloned', description: repo.fullName })
+      toast(`Cloned ${repo.fullName}`)
       onClose()
     } catch (err) {
-      const { title, description } = describeGitError(err)
-      toast({ variant: 'destructive', title, description })
+      const { description } = describeGitError(err)
+      toast(`Couldn't clone ${repo.fullName}`, { kind: 'error', detail: description })
     } finally {
       setCloning(null)
     }
@@ -48,70 +52,95 @@ export function GitHubReposDialog({ open, onClose, onRequireSignIn }: Props) {
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose() }}>
-      <DialogContent className="sm:max-w-[560px] h-[560px] p-0 gap-0 flex flex-col overflow-hidden">
-        <DialogHeader className="px-5 pt-5 pb-3 border-b border-border shrink-0">
-          <DialogTitle className="flex items-center gap-2"><Github className="size-4" /> GitHub repositories</DialogTitle>
+      <DialogContent className="max-w-[min(560px,calc(100vw-32px))] h-[min(560px,calc(100vh-32px))]">
+        <DialogHeader>
+          <DialogTitle>GitHub repositories</DialogTitle>
         </DialogHeader>
 
         {!signedIn ? (
-          <div className="flex flex-col items-center justify-center gap-3 flex-1 text-center px-6">
-            <Github className="size-8 opacity-40" />
-            <p className="text-[12.5px] text-muted-foreground">Sign in to GitHub to browse and clone your repositories.</p>
-            <button onClick={() => { onClose(); onRequireSignIn() }}
-              className="h-8 px-4 rounded-md bg-primary text-primary-foreground text-[12px] font-medium hover:bg-primary/90 transition-colors">
-              Sign in
+          <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-3 px-6">
+            <EmptyState icon={Github} label="Sign in to GitHub to browse and clone your repositories" className="py-0 text-center" />
+            <button onClick={() => { onClose(); onRequireSignIn() }} className={BUTTON}>
+              Sign in…
             </button>
           </div>
         ) : (
           <>
-            <div className="px-4 py-2.5 border-b border-border shrink-0 flex items-center gap-3">
-              <div className="flex items-center gap-2 flex-1 h-8 rounded-md border border-border bg-background px-2.5">
-                <Search className="size-3.5 text-muted-foreground" />
+            <div className="shrink-0 flex items-center gap-3">
+              <div className="relative flex-1 min-w-0">
+                <Icon icon={Search} size={16} className="absolute left-[7px] top-1/2 -translate-y-1/2 text-fg-tertiary pointer-events-none" />
                 <input
                   autoFocus
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Filter repositories…"
-                  className="flex-1 bg-transparent text-[12.5px] outline-none"
+                  placeholder="Filter repositories"
+                  aria-label="Filter repositories"
+                  className={`${TEXT_FIELD} w-full pl-[30px] ${query ? 'pr-7' : ''}`}
                 />
+                {query && (
+                  <button
+                    onClick={() => setQuery('')}
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 w-5 h-5 inline-flex items-center justify-center rounded-md text-fg-tertiary hover:text-fg"
+                    data-tip="Clear"
+                    aria-label="Clear"
+                  >
+                    <Icon icon={X} size={14} />
+                  </button>
+                )}
               </div>
-              <label className="flex items-center gap-1.5 text-[11.5px] text-muted-foreground whitespace-nowrap">
-                <input type="checkbox" checked={useSsh} onChange={(e) => setUseSsh(e.target.checked)} />
-                SSH
-              </label>
+              <div className="shrink-0 flex items-center gap-2">
+                <Toggle checked={useSsh} onChange={setUseSsh} label="Use SSH" />
+                <span className="text-xs font-medium text-fg-secondary whitespace-nowrap">Use SSH</span>
+              </div>
             </div>
 
-            <div className="flex-1 min-h-0 overflow-y-auto scrollbar-mac">
+            <div className="flex-1 min-h-0 overflow-y-auto scrollbar-mac rounded-lg bg-toolbar border border-line">
               {repos.isLoading ? (
-                <div className="flex items-center justify-center gap-2 py-10 text-[12px] text-muted-foreground">
-                  <Loader2 className="size-4 animate-spin" /> Loading repositories…
-                </div>
+                <Wait label="Loading repositories…" className="h-full" />
+              ) : repos.isError ? (
+                <MessageBox kind="error" title="Couldn't load repositories" detail={(repos.error as Error)?.message} className="m-2.5" />
               ) : filtered.length === 0 ? (
-                <p className="text-center text-[12px] text-muted-foreground py-10">No repositories match.</p>
+                <EmptyState icon={Search} label="No repositories match" className="h-full" />
               ) : (
-                <ul className="divide-y divide-border/60">
+                <ul className="divide-y divide-line-subtle">
                   {filtered.map((r) => (
-                    <li key={r.id} className="px-4 py-2.5 flex items-center gap-3 group">
-                      <div className="min-w-0 flex-1">
-                        <div className="text-[12.5px] font-medium truncate flex items-center gap-1.5">
-                          {r.fullName}
-                          {r.private && <Lock className="size-3 text-muted-foreground" />}
-                          {r.fork && <GitFork className="size-3 text-muted-foreground" />}
+                    <li key={r.id} className="min-h-[52px] px-2.5 py-2 flex items-center gap-3">
+                      <div className="min-w-0 flex-1 flex flex-col gap-0.5">
+                        <div className="min-w-0 flex items-center gap-1.5 text-[11px] font-medium text-fg">
+                          <span className="truncate">{r.fullName}</span>
+                          {r.private && (
+                            <span className="shrink-0 inline-flex text-fg-tertiary" data-tip="Private" aria-label="Private">
+                              <Icon icon={Lock} size={14} />
+                            </span>
+                          )}
+                          {r.fork && (
+                            <span className="shrink-0 inline-flex text-fg-tertiary" data-tip="Fork" aria-label="Fork">
+                              <Icon icon={GitFork} size={14} />
+                            </span>
+                          )}
                         </div>
                         {r.description && (
-                          <div className="text-[11px] text-muted-foreground truncate">{r.description}</div>
+                          <div className="text-[11px] font-medium text-fg-secondary truncate">{r.description}</div>
                         )}
-                        <div className="text-[10.5px] text-muted-foreground flex items-center gap-2 mt-0.5">
-                          {r.language && <span>{r.language}</span>}
-                          {r.stars > 0 && <span className="flex items-center gap-0.5"><Star className="size-3" />{r.stars}</span>}
-                        </div>
+                        {(r.language || r.stars > 0) && (
+                          <div className="text-[10px] font-medium text-fg-secondary flex items-center gap-3">
+                            {r.language && <span>{r.language}</span>}
+                            {r.stars > 0 && (
+                              <span className="flex items-center gap-1 tabular-nums" aria-label={`${r.stars} stars`}>
+                                <Icon icon={Star} size={14} />{r.stars}
+                              </span>
+                            )}
+                          </div>
+                        )}
                       </div>
                       <button
                         onClick={() => clone(r)}
                         disabled={cloning !== null}
-                        className="h-7 px-2.5 rounded-md text-[11.5px] border border-border hover:bg-muted transition-colors disabled:opacity-40 flex items-center gap-1.5">
-                        {cloning === r.id ? <Loader2 className="size-3.5 animate-spin" /> : <Download className="size-3.5" />}
-                        Clone
+                        className={BUTTON}>
+                        {cloning === r.id
+                          ? <Icon icon={LoaderCircle} size={16} className="animate-spin" />
+                          : <Icon icon={Download} size={16} />}
+                        {cloning === r.id ? 'Cloning…' : 'Clone'}
                       </button>
                     </li>
                   ))}
@@ -120,6 +149,10 @@ export function GitHubReposDialog({ open, onClose, onRequireSignIn }: Props) {
             </div>
           </>
         )}
+
+        <DialogFooter>
+          <button onClick={onClose} className={BUTTON}>Done</button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   )

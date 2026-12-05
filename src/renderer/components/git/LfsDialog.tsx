@@ -1,7 +1,10 @@
 import { useState } from 'react'
-import { HardDrive, Plus, Trash2, FileBox } from 'lucide-react'
+import { Plus, Trash2, FileBox } from 'lucide-react'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import { useLfsStatus, useLfsMutations } from '@/hooks/useRepo'
+import { Icon } from '@/components/nova/Icon'
+import { ACCENT_BUTTON, BUTTON, BARE_DANGER_ICON_BUTTON, TEXT_FIELD } from '@/components/nova/button-classes'
+import { EmptyState, MessageBox, Wait } from '@/components/nova/Feedback'
 
 interface Props {
   open: boolean
@@ -32,86 +35,82 @@ export function LfsDialog({ open, onOpenChange, repoPath }: Props) {
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[640px]">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2"><HardDrive className="size-4" />Git LFS</DialogTitle>
+          <DialogTitle>Git LFS</DialogTitle>
         </DialogHeader>
 
-        <div className="flex flex-col gap-3 pt-1">
-          {isPending && <p className="text-[12px] text-muted-foreground">Checking LFS status…</p>}
+        {isPending && <Wait label="Checking LFS status…" />}
 
-          {status && !status.installed && (
-            <div className="border border-border rounded-md p-3">
-              <p className="text-[12px] text-destructive">git-lfs is not installed on this machine.</p>
-              <p className="text-[11.5px] text-muted-foreground mt-1">
-                Install it from git-lfs.com (or via Homebrew: <span className="font-mono">brew install git-lfs</span>),
-                then reopen this dialog.
-              </p>
-            </div>
-          )}
+        {status && !status.installed && (
+          <MessageBox
+            kind="warning"
+            title="git-lfs isn't installed on this computer"
+            detail={<>Install it from git-lfs.com (or with Homebrew: <span className="font-mono">brew install git-lfs</span>), then open this dialog again.</>}
+          />
+        )}
 
-          {status?.installed && (
-            <>
-              {/* Tracked patterns */}
-              <div>
-                <div className="text-[11px] uppercase tracking-wide text-muted-foreground mb-1">Tracked patterns</div>
-                <div className="border border-border rounded-md overflow-hidden">
-                  {status.patterns.length === 0 && (
-                    <div className="px-3 py-3 text-[12px] text-muted-foreground">No patterns tracked by LFS.</div>
-                  )}
+        {status?.installed && (
+          <>
+            {/* Tracked patterns */}
+            <div className="flex flex-col gap-1.5">
+              <p className="text-xs font-medium text-fg-secondary">Tracked patterns</p>
+              {status.patterns.length === 0 ? (
+                <EmptyState icon={FileBox} label="No patterns tracked by LFS" />
+              ) : (
+                <div className="rounded-lg bg-toolbar border border-line divide-y divide-line-subtle">
                   {status.patterns.map((p) => (
-                    <div key={p} className="flex items-center gap-2 px-3 py-1.5 border-b border-border/50 last:border-0">
-                      <span className="flex-1 text-[12px] font-mono truncate">{p}</span>
+                    <div key={p} className="min-h-[40px] pl-3 pr-1 py-1 flex items-center gap-2">
+                      <span className="flex-1 text-[11px] font-medium font-mono text-fg truncate">{p}</span>
                       <button onClick={() => run(() => untrack.mutateAsync(p))} disabled={busy}
-                        className="text-muted-foreground hover:text-destructive p-1 disabled:opacity-40" title="Untrack">
-                        <Trash2 className="size-3.5" />
+                        className={BARE_DANGER_ICON_BUTTON} data-tip="Untrack" aria-label={`Untrack ${p}`}>
+                        <Icon icon={Trash2} size={16} />
                       </button>
                     </div>
                   ))}
                 </div>
-                <div className="flex items-center gap-2 mt-2">
-                  <input value={pattern} onChange={(e) => setPattern(e.target.value)}
-                    onKeyDown={(e) => { if (e.key === 'Enter') handleTrack() }}
-                    placeholder="Pattern to track (e.g. *.psd)"
-                    className="h-7 flex-1 bg-background/40 rounded px-2 text-[12px] outline-none border border-border/60 font-mono" />
-                  <button onClick={handleTrack} disabled={!pattern.trim() || busy}
-                    className="h-7 px-3 rounded-md bg-primary text-primary-foreground text-[11.5px] disabled:opacity-40 flex items-center gap-1">
-                    <Plus className="size-3.5" />Track
-                  </button>
-                </div>
+              )}
+              <div className="flex items-center gap-3 mt-1.5">
+                <input value={pattern} onChange={(e) => setPattern(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') handleTrack() }}
+                  placeholder="Pattern to track (e.g. *.psd)"
+                  aria-label="Pattern to track"
+                  className={`${TEXT_FIELD} flex-1 min-w-0 font-mono`} />
+                <button onClick={handleTrack} disabled={!pattern.trim() || busy} className={ACCENT_BUTTON}>
+                  <Icon icon={Plus} size={16} />{track.isPending ? 'Tracking…' : 'Track'}
+                </button>
               </div>
+            </div>
 
-              {/* Managed files */}
-              <div>
-                <div className="text-[11px] uppercase tracking-wide text-muted-foreground mb-1">
-                  Managed objects ({status.files.length})
-                </div>
-                <div className="border border-border rounded-md overflow-hidden max-h-[220px] overflow-y-auto scrollbar-mac">
-                  {status.files.length === 0 && (
-                    <div className="px-3 py-3 text-[12px] text-muted-foreground">No files stored in LFS yet.</div>
-                  )}
+            {/* Managed files */}
+            <div className="flex flex-col gap-1.5">
+              <p className="text-xs font-medium text-fg-secondary tabular-nums">
+                Managed objects ({status.files.length})
+              </p>
+              {status.files.length === 0 ? (
+                <EmptyState icon={FileBox} label="No files stored in LFS yet" />
+              ) : (
+                <div className="rounded-lg bg-toolbar border border-line divide-y divide-line-subtle max-h-[220px] overflow-y-auto scrollbar-mac">
                   {status.files.map((f) => (
-                    <div key={f.path} className="flex items-center gap-2 px-3 py-1.5 border-b border-border/50 last:border-0">
-                      <FileBox className="size-3.5 text-muted-foreground shrink-0" />
-                      <span className="flex-1 text-[12px] font-mono truncate">{f.path}</span>
-                      {f.size && <span className="text-[11px] text-muted-foreground shrink-0">{f.size}</span>}
+                    <div key={f.path} className="min-h-[40px] px-3 py-2 flex items-center gap-2">
+                      <Icon icon={FileBox} size={16} className="text-fg-tertiary" />
+                      <span className="flex-1 text-[11px] font-medium font-mono text-fg truncate">{f.path}</span>
+                      {f.size && <span className="shrink-0 text-[10px] font-medium text-fg-secondary tabular-nums">{f.size}</span>}
                     </div>
                   ))}
                 </div>
-              </div>
+              )}
+            </div>
 
-              {error && <p className="text-[11.5px] text-destructive">{error}</p>}
-            </>
-          )}
-        </div>
+            {error && <MessageBox kind="error" title="Couldn't update Git LFS" detail={error} />}
+          </>
+        )}
 
         <DialogFooter>
           {status?.installed && (
-            <button onClick={() => run(() => install.mutateAsync())} disabled={busy}
-              className="h-8 px-4 rounded-md border border-border text-[12px] hover:bg-muted disabled:opacity-40"
-              title="Install LFS hooks into this repository">
+            <button onClick={() => run(() => install.mutateAsync())} disabled={busy} className={BUTTON}>
               {install.isPending ? 'Installing…' : 'Install hooks'}
             </button>
           )}
-          <button onClick={() => onOpenChange(false)} className="h-8 px-4 rounded-md text-[12px] text-muted-foreground hover:bg-muted">Close</button>
+          <button onClick={() => onOpenChange(false)} className={BUTTON}>Close</button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

@@ -342,15 +342,17 @@ export class GitModule {
   async getReflog(): Promise<ReflogEntry[]> {
     const result = await this.executor.run([
       'reflog',
-      '--format=%H%x00%gd%x00%gs%x00%ci',
+      // Records end in NUL (-z); fields are split by the unit separator, since
+      // splitting both on NUL made every field its own entry.
+      '--format=%H%x1f%gd%x1f%gs%x1f%ci',
       '-z',
     ])
     if (result.exitCode !== 0) return []
     return result.stdout
       .split('\0')
-      .filter(Boolean)
+      .filter((rec) => rec.trim())
       .map((rec) => {
-        const [hash, selector, action, date] = rec.trim().split('\0')
+        const [hash, selector, action, date] = rec.trim().split('\x1f')
         return { hash: hash ?? '', selector: selector ?? '', action: action ?? '', date: date ?? '' }
       })
   }

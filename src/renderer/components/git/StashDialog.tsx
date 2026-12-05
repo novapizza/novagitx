@@ -1,8 +1,15 @@
 import { useState } from 'react'
-import { Archive, Play, Trash2, GitCommit } from 'lucide-react'
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Archive, Play, Trash2, FileDiff } from 'lucide-react'
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import { useStashList, useStashDiff, useStashExtras, useStashMutations } from '@/hooks/useRepo'
 import type { DiffFile } from '@/types/git'
+import { Icon } from '@/components/nova/Icon'
+import { MessageBox, Wait, EmptyState } from '@/components/nova/Feedback'
+import { Segmented } from '@/components/nova/Segmented'
+import { Group, Row, Toggle } from '@/components/nova/SettingsRows'
+import { BUTTON, ACCENT_BUTTON, DANGER_BUTTON, TEXT_FIELD } from '@/components/nova/button-classes'
+import { FileStatusTag } from './FileStatusTag'
+import { DIFF_BODY, lineBg, lineFg } from './diffLook'
 
 interface Props {
   open: boolean
@@ -10,13 +17,16 @@ interface Props {
   repoPath: string | null
 }
 
+/** A failure: "Couldn't …" with git's message as the detail. */
+type Failure = { title: string; detail?: string }
+
 export function StashDialog({ open, onOpenChange, repoPath }: Props) {
   const [selectedRef, setSelectedRef] = useState<string | null>(null)
   const [saveMsg, setSaveMsg] = useState('')
   const [includeUntracked, setIncludeUntracked] = useState(false)
   const [saveAll, setSaveAll] = useState(false)
   const [tab, setTab] = useState<'list' | 'save'>('list')
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<Failure | null>(null)
 
   const { data: stashes = [], isLoading } = useStashList(repoPath)
   const { data: diff = [] } = useStashDiff(repoPath, selectedRef)
@@ -25,12 +35,12 @@ export function StashDialog({ open, onOpenChange, repoPath }: Props) {
 
   async function handlePop(ref: string) {
     setError(null)
-    try { await stashExtras.pop.mutateAsync(ref) } catch (e: any) { setError(e?.message) }
+    try { await stashExtras.pop.mutateAsync(ref) } catch (e: any) { setError({ title: 'Couldn\'t pop stash', detail: e?.message }) }
   }
 
   async function handleApply(ref: string) {
     setError(null)
-    try { await stashMutations.apply.mutateAsync(ref) } catch (e: any) { setError(e?.message) }
+    try { await stashMutations.apply.mutateAsync(ref) } catch (e: any) { setError({ title: 'Couldn\'t apply stash', detail: e?.message }) }
   }
 
   async function handleDrop(ref: string) {
@@ -38,7 +48,7 @@ export function StashDialog({ open, onOpenChange, repoPath }: Props) {
     try {
       await stashMutations.drop.mutateAsync(ref)
       if (selectedRef === ref) setSelectedRef(null)
-    } catch (e: any) { setError(e?.message) }
+    } catch (e: any) { setError({ title: 'Couldn\'t drop stash', detail: e?.message }) }
   }
 
   async function handleSave() {
@@ -47,130 +57,112 @@ export function StashDialog({ open, onOpenChange, repoPath }: Props) {
       await stashExtras.saveFlags.mutateAsync({ message: saveMsg || undefined, includeUntracked, all: saveAll })
       setSaveMsg('')
       setTab('list')
-    } catch (e: any) { setError(e?.message) }
+    } catch (e: any) { setError({ title: 'Couldn\'t save stash', detail: e?.message }) }
   }
+
+  const errorBox = error && <MessageBox kind="error" title={error.title} detail={error.detail} />
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[680px] h-[520px] flex flex-col gap-0 p-0">
-        <DialogHeader className="px-4 pt-4 pb-2 border-b border-border">
-          <DialogTitle className="flex items-center gap-2 text-[14px]">
-            <Archive className="size-4" />
-            Stash Manager
-          </DialogTitle>
-          <div className="flex gap-1 pt-1">
-            {(['list', 'save'] as const).map((t) => (
-              <button
-                key={t}
-                onClick={() => setTab(t)}
-                className={`px-3 py-1 rounded-md text-[11.5px] transition-colors ${tab === t ? 'bg-muted font-medium' : 'text-muted-foreground hover:bg-muted/60'}`}
-              >
-                {t === 'list' ? `Stashes (${stashes.length})` : 'New Stash'}
-              </button>
-            ))}
-          </div>
+      <DialogContent className="max-w-[min(680px,calc(100vw-32px))] h-[520px]">
+        <DialogHeader>
+          <DialogTitle>Manage stashes</DialogTitle>
         </DialogHeader>
+        <div className="self-start">
+          <Segmented
+            value={tab}
+            onChange={setTab}
+            options={[
+              { key: 'list', label: `Stashes (${stashes.length})` },
+              { key: 'save', label: 'New stash' },
+            ]}
+          />
+        </div>
 
         {tab === 'save' && (
-          <div className="flex flex-col gap-3 p-4">
-            <div className="flex flex-col gap-1.5">
-              <label className="text-[12px] text-muted-foreground">Message (optional)</label>
+          <div className="flex-1 min-h-0 flex flex-col gap-3">
+            <div className="flex flex-col gap-2">
+              <label htmlFor="stash-message" className="text-xs font-medium text-fg-secondary">Message (optional)</label>
               <input
+                id="stash-message"
                 value={saveMsg}
                 onChange={(e) => setSaveMsg(e.target.value)}
-                placeholder="WIP description…"
-                className="h-9 rounded-md border border-border bg-background px-3 text-[13px] outline-none focus:ring-1 focus:ring-primary/50"
+                placeholder="WIP description"
+                className={TEXT_FIELD}
               />
             </div>
-            <label className="flex items-center gap-2 text-[12.5px] cursor-pointer">
-              <input type="checkbox" checked={includeUntracked} onChange={(e) => setIncludeUntracked(e.target.checked)} />
-              Include untracked files <span className="font-mono text-muted-foreground ml-1">(-u)</span>
-            </label>
-            <label className="flex items-center gap-2 text-[12.5px] cursor-pointer">
-              <input type="checkbox" checked={saveAll} onChange={(e) => setSaveAll(e.target.checked)} />
-              Include ignored files <span className="font-mono text-muted-foreground ml-1">(-a)</span>
-            </label>
-            {error && <p className="text-[12px] text-destructive">{error}</p>}
-            <button
-              onClick={handleSave}
-              disabled={stashExtras.saveFlags.isPending}
-              className="h-8 self-start px-4 rounded-md bg-primary text-primary-foreground text-[12px] font-medium hover:bg-primary/90 disabled:opacity-40"
-            >
-              {stashExtras.saveFlags.isPending ? 'Saving…' : 'Save Stash'}
-            </button>
+            <Group>
+              <Row label="Include untracked files" description={<span className="font-mono">-u</span>}>
+                <Toggle checked={includeUntracked} onChange={setIncludeUntracked} label="Include untracked files" />
+              </Row>
+              <Row label="Include ignored files" description={<span className="font-mono">-a</span>}>
+                <Toggle checked={saveAll} onChange={setSaveAll} label="Include ignored files" />
+              </Row>
+            </Group>
+            {errorBox}
           </div>
         )}
 
         {tab === 'list' && (
-          <div className="flex flex-1 min-h-0">
-            <div className="w-[220px] shrink-0 border-r border-border overflow-y-auto">
-              {isLoading && <p className="p-3 text-[12px] text-muted-foreground">Loading…</p>}
-              {!isLoading && stashes.length === 0 && (
-                <p className="p-3 text-[12px] text-muted-foreground">No stashes</p>
-              )}
-              {stashes.map((s) => (
-                <button
-                  key={s.ref}
-                  onClick={() => setSelectedRef(s.ref)}
-                  className={`w-full text-left px-3 py-2 border-b border-border/50 transition-colors ${
-                    selectedRef === s.ref ? 'bg-primary/10' : 'hover:bg-muted'
-                  }`}
-                >
-                  <div className="text-[12px] font-medium truncate">{s.ref}</div>
-                  <div className="text-[11px] text-muted-foreground truncate mt-0.5">{s.message}</div>
-                </button>
-              ))}
+          <div className="flex-1 min-h-0 flex gap-3">
+            <div className="w-[220px] shrink-0 rounded-lg bg-toolbar border border-line overflow-y-auto">
+              {isLoading && <Wait label="Loading stashes…" />}
+              {!isLoading && stashes.length === 0 && <EmptyState icon={Archive} label="No stashes" />}
+              <div className="divide-y divide-line-subtle">
+                {stashes.map((s) => (
+                  <button
+                    key={s.ref}
+                    onClick={() => setSelectedRef(s.ref)}
+                    className={`hover-overlay w-full min-h-[40px] px-3 py-2 text-left ${selectedRef === s.ref ? 'selection-ring' : ''}`}
+                    aria-current={selectedRef === s.ref || undefined}
+                  >
+                    <p className="font-mono text-[11px] font-medium text-fg truncate">{s.ref}</p>
+                    <p className="mt-0.5 text-[10px] font-medium text-fg-secondary truncate">{s.message}</p>
+                  </button>
+                ))}
+              </div>
             </div>
 
-            <div className="flex flex-1 min-w-0 flex-col">
+            <div className="flex-1 min-w-0 flex flex-col gap-3">
               {selectedRef ? (
-                <>
-                  <div className="flex items-center gap-2 px-3 py-2 border-b border-border">
-                    <span className="text-[12px] font-mono flex-1 truncate">{selectedRef}</span>
+                <div className="flex-1 min-h-0 flex flex-col rounded-lg border border-line bg-content overflow-hidden">
+                  <div className="shrink-0 h-[52px] px-2.5 bg-toolbar border-b border-line flex items-center gap-3">
+                    <span className="font-mono text-[11px] font-medium text-fg flex-1 min-w-0 truncate">{selectedRef}</span>
                     <button
-                      onClick={() => handlePop(selectedRef)}
-                      disabled={stashExtras.pop.isPending}
-                      className="h-6 px-2.5 rounded bg-primary text-primary-foreground text-[11px] font-medium hover:bg-primary/90 disabled:opacity-40"
+                      onClick={() => handleDrop(selectedRef)}
+                      disabled={stashMutations.drop.isPending}
+                      className={DANGER_BUTTON}
                     >
-                      Pop
+                      <Icon icon={Trash2} size={16} />
+                      Drop
                     </button>
                     <button
                       onClick={() => handleApply(selectedRef)}
                       disabled={stashMutations.apply.isPending}
-                      className="h-6 px-2.5 rounded bg-muted text-muted-foreground text-[11px] font-medium hover:bg-muted/80 disabled:opacity-40"
+                      className={BUTTON}
                     >
-                      <Play className="size-3 inline mr-1" />Apply
+                      <Icon icon={Play} size={16} />
+                      Apply
                     </button>
                     <button
-                      onClick={() => handleDrop(selectedRef)}
-                      disabled={stashMutations.drop.isPending}
-                      className="h-6 px-2.5 rounded text-destructive text-[11px] hover:bg-destructive/10 disabled:opacity-40"
+                      onClick={() => handlePop(selectedRef)}
+                      disabled={stashExtras.pop.isPending}
+                      className={ACCENT_BUTTON}
                     >
-                      <Trash2 className="size-3 inline mr-1" />Drop
+                      Pop
                     </button>
                   </div>
-                  <div className="flex-1 overflow-y-auto p-2 space-y-1 font-mono text-[11.5px]">
-                    {diff.length === 0 && <p className="text-muted-foreground p-2">No diff available</p>}
+                  <div className="flex-1 min-h-0 overflow-y-auto p-2.5 flex flex-col gap-2.5">
+                    {diff.length === 0 && <EmptyState icon={FileDiff} label="No diff available" />}
                     {diff.map((f: DiffFile, fi: number) => (
-                      <div key={fi} className="border border-border rounded-md overflow-hidden">
-                        <div className="flex items-center gap-2 px-3 py-1.5 bg-muted/50 border-b border-border">
-                          <GitCommit className="size-3.5 text-muted-foreground" />
-                          <span className="text-[11.5px] font-medium">{f.path}</span>
-                          <span className={`ml-auto text-[10.5px] ${f.status === 'A' ? 'text-graph-2' : f.status === 'D' ? 'text-destructive' : 'text-muted-foreground'}`}>
-                            {f.status}
-                          </span>
+                      <div key={fi} className="shrink-0 rounded-lg border border-line overflow-hidden">
+                        <div className="h-7 px-2.5 flex items-center gap-2 bg-toolbar border-b border-line-subtle">
+                          <FileStatusTag status={f.status} />
+                          <span className="min-w-0 truncate font-mono text-[11px] font-medium text-fg">{f.path}</span>
                         </div>
-                        <div className="overflow-x-auto max-h-[160px] overflow-y-auto">
+                        <div className={`overflow-auto max-h-[160px] ${DIFF_BODY}`}>
                           {f.lines.slice(0, 60).map((l, li) => (
-                            <div
-                              key={li}
-                              className={`px-3 whitespace-pre ${
-                                l.type === 'hunk' ? 'bg-primary/5 text-primary/60 text-[10.5px]' :
-                                l.type === 'add' ? 'bg-graph-2/10 text-graph-2' :
-                                l.type === 'del' ? 'bg-destructive/10 text-destructive' :
-                                'text-muted-foreground'
-                              }`}
-                            >
+                            <div key={li} className={`px-3 whitespace-pre ${lineBg(l.type)} ${lineFg(l.type)}`}>
                               {l.text}
                             </div>
                           ))}
@@ -178,16 +170,25 @@ export function StashDialog({ open, onOpenChange, repoPath }: Props) {
                       </div>
                     ))}
                   </div>
-                </>
-              ) : (
-                <div className="flex-1 flex items-center justify-center text-[12px] text-muted-foreground">
-                  Select a stash to preview
                 </div>
+              ) : (
+                <EmptyState icon={Archive} label="Select a stash to preview" className="flex-1" />
               )}
-              {error && <p className="px-3 pb-2 text-[12px] text-destructive">{error}</p>}
+              {errorBox}
             </div>
           </div>
         )}
+
+        <DialogFooter>
+          <button onClick={() => onOpenChange(false)} className={BUTTON}>
+            Done
+          </button>
+          {tab === 'save' && (
+            <button onClick={handleSave} disabled={stashExtras.saveFlags.isPending} className={ACCENT_BUTTON}>
+              {stashExtras.saveFlags.isPending ? 'Saving…' : 'Save stash'}
+            </button>
+          )}
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   )

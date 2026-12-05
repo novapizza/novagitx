@@ -1,19 +1,17 @@
 import { useState, useEffect } from 'react'
-import { GitBranch, GripVertical, ChevronDown, ChevronUp } from 'lucide-react'
+import { GripVertical, ChevronDown, ChevronUp } from 'lucide-react'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import { useRebaseCommits, useInteractiveRebaseMutation } from '@/hooks/useRepo'
 import type { RebaseCommit } from '@/types/git'
+import { Icon } from '@/components/nova/Icon'
+import { MessageBox, Wait } from '@/components/nova/Feedback'
+import { Select } from '@/components/nova/SettingsRows'
+import { BUTTON, ACCENT_BUTTON, BARE_ICON_BUTTON } from '@/components/nova/button-classes'
 
 type Action = RebaseCommit['action']
 
-const ACTION_COLORS: Record<Action, string> = {
-  pick:    'text-graph-2',
-  squash:  'text-graph-1',
-  fixup:   'text-graph-1',
-  drop:    'text-destructive',
-  reword:  'text-graph-3',
-  edit:    'text-graph-3',
-}
+const ACTIONS: { value: Action; label: string }[] = (['pick', 'reword', 'edit', 'squash', 'fixup', 'drop'] as Action[])
+  .map((a) => ({ value: a, label: a }))
 
 interface Props {
   open: boolean
@@ -79,90 +77,91 @@ export function InteractiveRebaseDialog({ open, onOpenChange, repoPath, branches
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[600px]">
+      <DialogContent className="max-w-[min(600px,calc(100vw-32px))]">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <GitBranch className="size-4" />
-            Interactive Rebase
-          </DialogTitle>
+          <DialogTitle>Interactive rebase</DialogTitle>
         </DialogHeader>
 
-        <div className="flex flex-col gap-3 pt-1">
-          <div className="flex flex-col gap-1.5">
-            <label className="text-[12px] text-muted-foreground">Rebase onto</label>
-            <select
-              value={base}
-              onChange={(e) => setBase(e.target.value)}
-              className="h-9 rounded-md border border-border bg-background px-3 text-[13px] font-mono outline-none focus:ring-1 focus:ring-primary/50"
-            >
-              <option value="">— select base branch —</option>
-              {available.map((b) => <option key={b} value={b}>{b}</option>)}
-            </select>
-          </div>
-
-          {isFetching && (
-            <p className="text-[12px] text-muted-foreground">Loading commits…</p>
-          )}
-
-          {commits.length > 0 && (
-            <div className="flex flex-col gap-0.5 max-h-[340px] overflow-y-auto border border-border rounded-md p-1">
-              <p className="text-[10.5px] text-muted-foreground px-2 py-1">
-                Drag to reorder · top = applied first
-              </p>
-              {commits.map((c, i) => (
-                <div
-                  key={c.hash + i}
-                  draggable
-                  onDragStart={() => handleDragStart(i)}
-                  onDragOver={(e) => handleDragOver(e, i)}
-                  onDrop={() => handleDrop(i)}
-                  className={`flex items-center gap-2 px-2 py-1.5 rounded-md transition-colors select-none ${
-                    dragOver === i ? 'bg-primary/10' : 'hover:bg-muted'
-                  } ${c.action === 'drop' ? 'opacity-40' : ''}`}
-                >
-                  <GripVertical className="size-3.5 text-muted-foreground shrink-0 cursor-grab" />
-                  <select
-                    value={c.action}
-                    onChange={(e) => setAction(i, e.target.value as Action)}
-                    onClick={(e) => e.stopPropagation()}
-                    className={`h-6 rounded border border-border bg-background text-[11px] font-mono px-1 ${ACTION_COLORS[c.action]}`}
-                  >
-                    {(['pick','reword','edit','squash','fixup','drop'] as Action[]).map((a) => (
-                      <option key={a} value={a}>{a}</option>
-                    ))}
-                  </select>
-                  <span className="text-[11px] font-mono text-muted-foreground shrink-0">{c.hash.slice(0, 7)}</span>
-                  <span className="text-[12px] truncate flex-1">{c.subject}</span>
-                  <div className="flex items-center gap-0.5 shrink-0">
-                    <button onClick={() => moveUp(i)} disabled={i === 0} className="p-0.5 rounded hover:bg-muted disabled:opacity-20">
-                      <ChevronUp className="size-3" />
-                    </button>
-                    <button onClick={() => moveDown(i)} disabled={i >= commits.length - 1} className="p-0.5 rounded hover:bg-muted disabled:opacity-20">
-                      <ChevronDown className="size-3" />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {error && <p className="text-[12px] text-destructive">{error}</p>}
+        <div className="flex flex-col gap-2">
+          <span className="text-xs font-medium text-fg-secondary">Rebase onto</span>
+          <Select
+            value={base}
+            onChange={setBase}
+            options={available.map((b) => ({ value: b, label: b }))}
+            label="Rebase onto"
+            placeholder="Pick a branch"
+            className="font-mono"
+          />
         </div>
 
-        <DialogFooter className="pt-1">
-          <button
-            type="button"
-            onClick={() => onOpenChange(false)}
-            className="h-8 px-4 rounded-md text-[12px] text-muted-foreground hover:bg-muted transition-colors"
-          >
+        {isFetching && <Wait label="Loading commits…" />}
+
+        {commits.length > 0 && (
+          <div className="flex flex-col gap-2 min-h-0">
+            <p className="text-[10px] font-medium text-fg-secondary">Drag to reorder. The top commit is applied first.</p>
+            <div className="max-h-[340px] overflow-y-auto rounded-lg bg-toolbar border border-line divide-y divide-line-subtle">
+              {commits.map((c, i) => {
+                const dropped = c.action === 'drop'
+                return (
+                  <div
+                    key={c.hash + i}
+                    draggable
+                    onDragStart={() => handleDragStart(i)}
+                    onDragOver={(e) => handleDragOver(e, i)}
+                    onDrop={() => handleDrop(i)}
+                    className={`hover-overlay h-10 pl-1.5 pr-1 flex items-center gap-2 ${dragOver === i ? 'selection-ring' : ''}`}
+                  >
+                    <span className="cursor-grab text-fg-tertiary">
+                      <Icon icon={GripVertical} size={16} />
+                    </span>
+                    <Select
+                      value={c.action}
+                      onChange={(a) => setAction(i, a)}
+                      options={ACTIONS}
+                      label={`Action for ${c.hash.slice(0, 8)}`}
+                      className="w-[92px] font-mono"
+                    />
+                    <span className={`shrink-0 font-mono text-[11px] font-medium ${dropped ? 'text-fg-disabled' : 'text-fg-tertiary'}`}>{c.hash.slice(0, 8)}</span>
+                    <span className={`flex-1 min-w-0 truncate text-[11px] font-medium ${dropped ? 'text-fg-disabled' : 'text-fg'}`}>{c.subject}</span>
+                    <div className="flex items-center shrink-0">
+                      <button
+                        onClick={() => moveUp(i)}
+                        disabled={i === 0}
+                        className={BARE_ICON_BUTTON}
+                        data-tip="Up"
+                        aria-label="Move up"
+                      >
+                        <Icon icon={ChevronUp} size={16} />
+                      </button>
+                      <button
+                        onClick={() => moveDown(i)}
+                        disabled={i >= commits.length - 1}
+                        className={BARE_ICON_BUTTON}
+                        data-tip="Down"
+                        aria-label="Move down"
+                      >
+                        <Icon icon={ChevronDown} size={16} />
+                      </button>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        )}
+
+        {error && <MessageBox kind="error" title="Couldn't rebase" detail={error} />}
+
+        <DialogFooter>
+          <button type="button" onClick={() => onOpenChange(false)} className={BUTTON}>
             Cancel
           </button>
           <button
             onClick={handleSubmit}
             disabled={!base || commits.length === 0 || rebaseMutation.isPending}
-            className="h-8 px-4 rounded-md bg-primary text-primary-foreground text-[12px] font-medium hover:bg-primary/90 transition-colors disabled:opacity-40"
+            className={ACCENT_BUTTON}
           >
-            {rebaseMutation.isPending ? 'Rebasing…' : 'Start Rebase'}
+            {rebaseMutation.isPending ? 'Rebasing…' : 'Start rebase'}
           </button>
         </DialogFooter>
       </DialogContent>

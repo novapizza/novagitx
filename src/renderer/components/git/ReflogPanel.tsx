@@ -1,6 +1,10 @@
-import { X, RotateCcw } from 'lucide-react'
+import { X, RotateCcw, GitCommit } from 'lucide-react'
 import { useReflog } from '@/hooks/useRepo'
 import type { ReflogEntry } from '@/types/git'
+import { Icon } from '@/components/nova/Icon'
+import { Wait, EmptyState } from '@/components/nova/Feedback'
+import { BARE_ICON_BUTTON } from '@/components/nova/button-classes'
+import { fullDate } from '@/lib/dates'
 
 interface ReflogPanelProps {
   repoPath: string | null
@@ -8,59 +12,57 @@ interface ReflogPanelProps {
   onCheckout?: (hash: string) => void
 }
 
+/** A side panel (design/STYLEGUIDE.md › Side panels): a 53px header with
+ *  the title and a bare close button, rows on toolbar. */
 export function ReflogPanel({ repoPath, onClose, onCheckout }: ReflogPanelProps) {
   const { data: entries = [], isLoading } = useReflog(repoPath)
 
   return (
-    <div className="flex flex-col h-full overflow-hidden bg-window border-l border-border">
-      <div className="h-9 border-b border-border flex items-center gap-2 px-3 shrink-0 bg-titlebar/60">
-        <RotateCcw className="size-3.5 text-primary shrink-0" />
-        <span className="text-[12px] font-semibold flex-1">Reflog</span>
-        <button onClick={onClose} className="text-muted-foreground hover:text-foreground transition-colors">
-          <X className="size-3.5" />
+    <div className="flex flex-col h-full overflow-hidden bg-toolbar">
+      <div className="shrink-0 h-[53px] pb-px edge-b bg-toolbar px-2.5 flex items-center justify-between">
+        <span className="text-sm font-semibold text-fg">Reflog</span>
+        <button onClick={onClose} className={BARE_ICON_BUTTON} data-tip="Close" aria-label="Close reflog">
+          <Icon icon={X} size={16} />
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto scrollbar-mac font-mono">
-        {isLoading && (
-          <div className="flex items-center justify-center h-20 text-muted-foreground text-[12px] font-sans">
-            Loading reflog…
-          </div>
-        )}
-        {!isLoading && entries.length === 0 && (
-          <div className="flex items-center justify-center h-20 text-muted-foreground text-[12px] font-sans">
-            Reflog is empty
-          </div>
-        )}
-        {entries.map((entry, i) => (
-          <ReflogRow key={i} entry={entry} onCheckout={onCheckout} />
-        ))}
+      <div className="flex-1 min-h-0 overflow-y-auto">
+        {isLoading && <Wait label="Loading reflog…" />}
+        {!isLoading && entries.length === 0 && <EmptyState icon={RotateCcw} label="Reflog is empty" />}
+        <div className="divide-y divide-line-subtle">
+          {entries.map((entry, i) => (
+            <ReflogRow key={i} entry={entry} onCheckout={onCheckout} />
+          ))}
+        </div>
       </div>
     </div>
   )
 }
 
 function ReflogRow({ entry, onCheckout }: { entry: ReflogEntry; onCheckout?: (hash: string) => void }) {
-  const date = entry.date
-    ? new Date(entry.date).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
-    : ''
+  const time = entry.date ? new Date(entry.date).getTime() : NaN
+  const date = Number.isFinite(time) ? fullDate(time / 1000) : ''
 
   return (
-    <div className="flex items-start gap-2 px-3 py-1.5 border-b border-border/40 hover:bg-muted/40 group">
-      <span className="text-[11px] text-primary shrink-0 mt-0.5">{entry.hash.slice(0, 7)}</span>
+    <div className="group/row hover-overlay min-h-[40px] px-2.5 py-1 flex items-center gap-2">
       <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-1.5">
-          <span className="text-[10.5px] text-muted-foreground shrink-0">{entry.selector}</span>
-          <span className="text-[10.5px] text-foreground/80 truncate">{entry.action}</span>
-        </div>
-        {date && <div className="text-[10px] text-muted-foreground/60 mt-0.5">{date}</div>}
+        <p className="text-[11px] font-medium text-fg truncate">{entry.action}</p>
+        <p className="mt-0.5 flex items-center gap-2 text-[10px] font-medium text-fg-secondary tabular-nums min-w-0">
+          <span className="font-mono shrink-0">{entry.hash.slice(0, 8)}</span>
+          <span className="font-mono truncate">{entry.selector}</span>
+          {date && <span className="shrink-0 ml-auto">{date}</span>}
+        </p>
       </div>
       {onCheckout && (
         <button
           onClick={() => onCheckout(entry.hash)}
-          className="text-[10.5px] text-muted-foreground hover:text-primary opacity-0 group-hover:opacity-100 transition-opacity shrink-0 font-sans"
+          // Shown while the row is under the pointer (Nova › Cards, lists and
+          // empty states › Dense lists and tables).
+          className="w-6 h-6 shrink-0 inline-flex items-center justify-center rounded-md border border-transparent text-fg-secondary invisible group-hover/row:visible focus-visible:visible hover:bg-toolbar-hover hover:border-line-subtle hover:text-fg"
+          data-tip="Check out"
+          aria-label={`Check out ${entry.hash.slice(0, 8)}`}
         >
-          Checkout
+          <Icon icon={GitCommit} size={16} />
         </button>
       )}
     </div>

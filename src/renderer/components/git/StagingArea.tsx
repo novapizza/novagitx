@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react'
-import { Plus, Minus, GitCommit, Archive, Trash2, Copy, FileText } from 'lucide-react'
+import { Plus, Minus, GitCommit, Archive, Trash2, Copy, FileText, FileDiff, LoaderCircle, CircleAlert } from 'lucide-react'
 import type { GitItemStatus, DiffLine } from '@/types/git'
 import { useStatus, useCommitMutations, useCommitMutationsExtra, useStashMutations, useWorkingDiff, useStagedDiff, useHunkMutations, useSignedCommit } from '@/hooks/useRepo'
 import {
@@ -10,9 +10,17 @@ import {
   ContextMenuTrigger,
 } from '@/components/ui/context-menu'
 import { SplitDiffBody, DiffModeToggle } from './SplitDiff'
-import { formatCombo } from '@/lib/keys'
 import { computeIntraLineSegments, SegmentedText } from '@/lib/wordDiff'
 import { useUiStore } from '@/store/uiStore'
+import { Icon } from '@/components/nova/Icon'
+import { Toggle } from '@/components/nova/SettingsRows'
+import { ACCENT_BUTTON, BUTTON, ICON_BUTTON, TEXT_AREA, TEXT_FIELD, BARE_ICON_BUTTON } from '@/components/nova/button-classes'
+import { OnStrip } from '@/components/nova/OnStrip'
+import { FileStatusTag } from './FileStatusTag'
+import { PanelEmpty } from './DetailsPanel'
+import { DIFF_BODY, DIFF_GUTTER, lineBg, lineFg } from './diffLook'
+import { formatCombo } from '@/lib/keys'
+import { cleanError } from '@/lib/toast'
 
 interface StagingAreaProps {
   repoPath: string | null
@@ -21,6 +29,9 @@ interface StagingAreaProps {
 
 type SelectedFile = { path: string; kind: 'unstaged' | 'staged' } | null
 
+/** The working tree (design/STYLEGUIDE.md › Details panel and staging
+ *  area): one bar, then the unstaged and staged files, the selected file's
+ *  diff with hunk staging, and the commit box. */
 export function StagingArea({ repoPath, onAddToGitignore }: StagingAreaProps) {
   const { data: status = [] } = useStatus(repoPath)
   const { stage, unstage, commit } = useCommitMutations(repoPath)
@@ -67,101 +78,105 @@ export function StagingArea({ repoPath, onAddToGitignore }: StagingAreaProps) {
     })
   }
 
+  const busy = commit.isPending || amend.isPending || signedCommit.isPending
+  const commitError = commit.error || amend.error || signedCommit.error
+
   return (
-    <div className="border-t border-border bg-window/80 flex flex-col h-full overflow-hidden">
-      {/* header */}
-      <div className="flex items-center gap-2 px-3 h-9 border-b border-border shrink-0">
-        <GitCommit className="size-3.5 text-muted-foreground" />
-        <span className="text-[12px] font-medium">Staging Area</span>
-        <span className="ml-2 text-[10.5px] text-muted-foreground">
-          {staged.length} staged · {unstaged.length} unstaged
-        </span>
-        <button
-          onClick={() => setShowStashInput((v) => !v)}
-          className="ml-auto flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground px-2 py-0.5 rounded-md hover:bg-muted transition-colors"
-        >
-          <Archive className="size-3.5" />
+    <div className="flex flex-col h-full overflow-hidden bg-content">
+      <div className="shrink-0 h-[53px] pb-px edge-b bg-toolbar px-2.5 flex items-center gap-10 min-w-0">
+        <div className="flex items-baseline gap-2 shrink-0">
+          <span className="text-xs font-semibold text-fg">Working tree</span>
+          <span className="text-[10px] font-medium text-fg-secondary tabular-nums">{staged.length} staged, {unstaged.length} unstaged</span>
+        </div>
+        <div className="flex-1 min-w-0 flex items-center justify-end gap-3">
+          {selected && (
+            <>
+              <span className="min-w-0 truncate font-mono text-[11px] text-fg-secondary" data-tip={selected.path}>{selected.path}</span>
+              <DiffModeToggle />
+              <button
+                onClick={() => navigator.clipboard.writeText(diffLines.map((l) => l.text).join('\n'))}
+                className={ICON_BUTTON}
+                data-tip="Copy"
+                aria-label="Copy diff"
+              >
+                <Icon icon={Copy} size={16} />
+              </button>
+            </>
+          )}
+        </div>
+        <button onClick={() => setShowStashInput((v) => !v)} className={`${BUTTON} group/on relative`} aria-pressed={showStashInput}>
+          <Icon icon={Archive} size={16} />
           Stash
+          {showStashInput && <OnStrip />}
         </button>
       </div>
 
-      {/* stash inline input */}
       {showStashInput && (
-        <div className="flex items-center gap-2 px-3 py-1.5 border-b border-border bg-muted/30 shrink-0">
+        <div className="shrink-0 h-[53px] pb-px edge-b bg-toolbar px-2.5 flex items-center gap-3">
           <input
             autoFocus
             value={stashMsg}
             onChange={(e) => setStashMsg(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') handleStash(); if (e.key === 'Escape') setShowStashInput(false) }}
-            placeholder="Stash message (optional)…"
-            className="flex-1 h-7 rounded-md border border-border bg-background px-2.5 text-[12px] font-mono outline-none focus:ring-1 focus:ring-primary/50"
+            placeholder="Stash message (optional)"
+            aria-label="Stash message"
+            className={`${TEXT_FIELD} flex-1 min-w-0 max-w-[480px]`}
           />
+          <button onClick={() => setShowStashInput(false)} className={BUTTON}>Cancel</button>
           <button
             onClick={handleStash}
             disabled={stash.save.isPending || status.length === 0}
-            className="h-7 px-3 rounded-md bg-primary text-primary-foreground text-[11px] font-medium hover:bg-primary/90 disabled:opacity-40 transition-colors"
+            className={ACCENT_BUTTON}
           >
             {stash.save.isPending ? 'Saving…' : 'Save stash'}
           </button>
-          <button onClick={() => setShowStashInput(false)} className="h-7 px-2 text-[11px] text-muted-foreground hover:text-foreground">Cancel</button>
         </div>
       )}
 
-      <div className="flex-1 min-h-0 grid grid-cols-[220px_1fr_260px]">
-        {/* file lists */}
-        <div className="border-r border-border flex flex-col min-h-0 overflow-y-auto scrollbar-mac">
-          {/* unstaged */}
-          <div className="px-3 py-1.5 text-[10.5px] uppercase tracking-wider text-muted-foreground font-semibold flex items-center justify-between sticky top-0 bg-window/95 backdrop-blur">
-            Unstaged ({unstaged.length})
-            {unstaged.length > 0 && (
-              <button onClick={() => unstaged.forEach((f) => stage.mutate(f.name))} className="text-[10px] text-primary hover:underline normal-case tracking-normal font-normal">
-                Stage all
+      <div className="flex-1 min-h-0 grid grid-cols-[240px_minmax(0,1fr)_260px]">
+        <div className="border-r border-line flex flex-col min-h-0 overflow-y-auto bg-toolbar">
+          <ListCaption
+            label={`Unstaged (${unstaged.length})`}
+            action={unstaged.length > 0 && (
+              <button onClick={() => unstaged.forEach((f) => stage.mutate(f.name))} className={BARE_ICON_BUTTON} data-tip="Stage all" aria-label="Stage all">
+                <Icon icon={Plus} size={16} />
               </button>
             )}
-          </div>
+          />
           {unstaged.map((f) => (
             <FileRow
               key={f.name}
               file={f}
               active={selected?.kind === 'unstaged' && selected.path === f.name}
               onClick={() => setSelected({ path: f.name, kind: 'unstaged' })}
-              action={
-                <button onClick={(e) => { e.stopPropagation(); stage.mutate(f.name) }} title="Stage" className="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-graph-2/20 text-[hsl(var(--graph-2))] transition-opacity shrink-0">
-                  <Plus className="size-3" />
-                </button>
-              }
+              action={<RowAction icon={Plus} tip="Stage" onClick={() => stage.mutate(f.name)} />}
               onDiscard={() => discard.mutate(f.name)}
               onAddToGitignore={f.isNew && onAddToGitignore ? () => onAddToGitignore(f.name) : undefined}
             />
           ))}
-          {unstaged.length === 0 && <div className="px-3 py-3 text-[11px] text-muted-foreground">Clean</div>}
+          {unstaged.length === 0 && <p className="h-7 px-2.5 flex items-center text-xs font-medium text-fg-tertiary">No changes</p>}
 
-          {/* staged */}
-          <div className="px-3 py-1.5 text-[10.5px] uppercase tracking-wider text-muted-foreground font-semibold flex items-center justify-between sticky top-0 bg-window/95 backdrop-blur border-t border-border mt-1">
-            Staged ({staged.length})
-            {staged.length > 0 && (
-              <button onClick={() => staged.forEach((f) => unstage.mutate(f.name))} className="text-[10px] text-primary hover:underline normal-case tracking-normal font-normal">
-                Unstage all
+          <ListCaption
+            label={`Staged (${staged.length})`}
+            divider
+            action={staged.length > 0 && (
+              <button onClick={() => staged.forEach((f) => unstage.mutate(f.name))} className={BARE_ICON_BUTTON} data-tip="Unstage all" aria-label="Unstage all">
+                <Icon icon={Minus} size={16} />
               </button>
             )}
-          </div>
+          />
           {staged.map((f) => (
             <FileRow
               key={f.name}
               file={f}
               active={selected?.kind === 'staged' && selected.path === f.name}
               onClick={() => setSelected({ path: f.name, kind: 'staged' })}
-              action={
-                <button onClick={(e) => { e.stopPropagation(); unstage.mutate(f.name) }} title="Unstage" className="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-destructive/20 text-destructive transition-opacity shrink-0">
-                  <Minus className="size-3" />
-                </button>
-              }
+              action={<RowAction icon={Minus} tip="Unstage" onClick={() => unstage.mutate(f.name)} />}
             />
           ))}
-          {staged.length === 0 && <div className="px-3 py-3 text-[11px] text-muted-foreground">Nothing staged</div>}
+          {staged.length === 0 && <p className="h-7 px-2.5 flex items-center text-xs font-medium text-fg-tertiary">Nothing staged</p>}
         </div>
 
-        {/* diff view with hunk staging */}
         <DiffPane
           repoPath={repoPath}
           filePath={selected?.path ?? null}
@@ -169,39 +184,69 @@ export function StagingArea({ repoPath, onAddToGitignore }: StagingAreaProps) {
           kind={selected?.kind ?? null}
         />
 
-        {/* commit panel */}
-        <div className="flex flex-col p-3 gap-2 border-l border-border">
+        <div className="flex flex-col p-2.5 gap-3 border-l border-line bg-toolbar min-h-0">
           <textarea
             value={message}
             onChange={(e) => setMessage(e.target.value)}
-            placeholder={amendMode ? 'Amend commit message…' : 'Commit message…'}
+            placeholder={amendMode ? 'New message for the last commit' : 'Commit message'}
+            aria-label="Commit message"
             onKeyDown={(e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') handleCommit() }}
-            className="flex-1 resize-none rounded-md border border-border bg-background/60 px-2.5 py-2 text-[12.5px] placeholder:text-muted-foreground outline-none focus:ring-1 focus:ring-primary/50 font-mono"
+            className={`${TEXT_AREA} flex-1 min-h-0 font-mono`}
           />
-          <label className="flex items-center gap-2 text-[11.5px] cursor-pointer select-none text-muted-foreground">
-            <input type="checkbox" checked={amendMode} onChange={(e) => setAmendMode(e.target.checked)} className="rounded border-border" />
+          <label className="flex items-center justify-between gap-3 text-xs font-medium text-fg-secondary">
             Amend last commit
+            <Toggle checked={amendMode} onChange={setAmendMode} label="Amend last commit" />
           </label>
-          <label className="flex items-center gap-2 text-[11.5px] cursor-pointer select-none text-muted-foreground">
-            <input type="checkbox" checked={signCommit} disabled={amendMode}
-              onChange={(e) => setSignCommit(e.target.checked)} className="rounded border-border" />
-            Sign with GPG (-S)
+          <label className={`flex items-center justify-between gap-3 text-xs font-medium ${amendMode ? 'text-fg-disabled' : 'text-fg-secondary'}`}>
+            Sign with GPG
+            <Toggle checked={signCommit} onChange={setSignCommit} label="Sign with GPG" disabled={amendMode} />
           </label>
           <button
             onClick={handleCommit}
-            disabled={!message.trim() || (staged.length === 0 && !amendMode) || commit.isPending || amend.isPending || signedCommit.isPending}
-            className="flex items-center justify-center gap-1.5 h-8 rounded-md bg-primary text-primary-foreground text-[12px] font-medium hover:bg-primary/90 transition-colors disabled:opacity-40"
+            disabled={!message.trim() || (staged.length === 0 && !amendMode) || busy}
+            className={`${ACCENT_BUTTON} justify-center w-full`}
+            data-tip={`Commit (${formatCombo('Mod+Enter')})`}
           >
-            <GitCommit className="size-3.5" />
-            {commit.isPending || amend.isPending || signedCommit.isPending ? 'Working…' : amendMode ? 'Amend' : signCommit ? 'Commit (signed)' : 'Commit'}
-            <span className="text-[10px] opacity-70 ml-1">{formatCombo('Mod+Enter')}</span>
+            <Icon icon={busy ? LoaderCircle : GitCommit} size={16} className={busy ? 'animate-spin' : ''} />
+            {busy ? (amendMode ? 'Amending…' : 'Committing…') : amendMode ? 'Amend' : signCommit ? 'Commit signed' : 'Commit'}
           </button>
-          {(commit.isError || amend.isError || signedCommit.isError) && (
-            <p className="text-[11px] text-destructive">{String(((commit.error || amend.error || signedCommit.error) as any)?.message ?? 'Failed')}</p>
+          {commitError && (
+            <div className="flex items-center gap-2 rounded-lg border border-line px-3 py-2 bg-danger-subtle">
+              <Icon icon={CircleAlert} size={14} className="text-danger-text" />
+              <div className="min-w-0">
+                <p className="text-xs font-medium text-fg leading-4">{amendMode ? "Couldn't amend" : "Couldn't commit"}</p>
+                <p className="mt-0.5 text-[11px] font-medium text-fg-secondary leading-4 break-words">{cleanError(commitError) ?? 'Git gave no reason'}</p>
+              </div>
+            </div>
           )}
         </div>
       </div>
     </div>
+  )
+}
+
+/** A file list's caption: Caption rank, its bulk action at the right. */
+function ListCaption({ label, action, divider }: { label: string; action?: React.ReactNode; divider?: boolean }) {
+  return (
+    <div className={`sticky top-0 z-10 h-10 pl-2.5 pr-1 flex items-center justify-between bg-toolbar text-xs font-medium text-fg-secondary tabular-nums ${divider ? 'border-t border-line-subtle' : ''}`}>
+      {label}
+      {action}
+    </div>
+  )
+}
+
+/** A file row's own action: 24px, bare, shown while the row is under the
+ *  pointer (Nova › Buttons and controls › Hide or disable). */
+function RowAction({ icon, tip, onClick }: { icon: typeof Plus; tip: string; onClick: () => void }) {
+  return (
+    <button
+      onClick={(e) => { e.stopPropagation(); onClick() }}
+      data-tip={tip}
+      aria-label={tip}
+      className="w-6 h-6 shrink-0 inline-flex items-center justify-center rounded-md border border-transparent text-fg-secondary invisible group-hover/row:visible focus-visible:visible hover:bg-toolbar-hover hover:border-line-subtle hover:text-fg"
+    >
+      <Icon icon={icon} size={16} />
+    </button>
   )
 }
 
@@ -244,13 +289,8 @@ function DiffPane({
   const viewMode = useUiStore((s) => s.diffViewMode)
   const segMap = useMemo(() => computeIntraLineSegments(lines), [lines])
 
-  if (!filePath) {
-    return (
-      <div className="flex items-center justify-center text-[12px] text-muted-foreground">
-        Select a file to view diff
-      </div>
-    )
-  }
+  if (!filePath) return <PanelEmpty icon={FileDiff} label="No file picked" />
+  if (lines.length === 0) return <PanelEmpty icon={FileDiff} label="No changes in this file" />
 
   // Find hunk boundary indices
   const hunkIndices: number[] = []
@@ -259,68 +299,48 @@ function DiffPane({
   }
 
   return (
-    <div className="flex flex-col overflow-hidden">
-      <div className="flex items-center gap-2 px-3 h-8 border-b border-border bg-muted/40 text-[11.5px] shrink-0">
-        <FileText className="size-3.5 text-muted-foreground" />
-        <span className="font-mono truncate">{filePath}</span>
-        <span className="ml-2 text-[10px] text-muted-foreground">{kind === 'staged' ? 'staged' : 'unstaged'}</span>
-        <div className="ml-auto flex items-center gap-3">
-          <DiffModeToggle />
-          <button
-            onClick={() => navigator.clipboard.writeText(lines.map((l) => l.text).join('\n'))}
-            className="flex items-center gap-1 text-muted-foreground hover:text-foreground"
-          >
-            <Copy className="size-3" />
-          </button>
-        </div>
-      </div>
-      <div className="flex-1 overflow-auto scrollbar-mac font-mono text-[11.5px] leading-[1.55]">
-        {lines.length === 0 ? (
-          <div className="flex items-center justify-center h-full text-[12px] text-muted-foreground">No diff</div>
-        ) : viewMode === 'split' ? (
-          <SplitDiffBody lines={lines} />
-        ) : (
-          <table className="w-full">
-            <tbody>
-              {lines.map((l, i) => {
-                const bg = l.type === 'add' ? 'bg-diff-add' : l.type === 'del' ? 'bg-diff-del' : l.type === 'hunk' ? 'bg-muted/70' : ''
-                const fg = l.type === 'add' ? 'text-diff-add-fg' : l.type === 'del' ? 'text-diff-del-fg' : l.type === 'hunk' ? 'text-muted-foreground' : 'text-foreground/85'
-                const sign = l.type === 'add' ? '+' : l.type === 'del' ? '−' : ' '
-                const hunkIdx = l.type === 'hunk' ? hunkIndices.indexOf(i) : -1
-
-                return (
-                  <tr key={i} className={`${bg} group`}>
-                    <td className="select-none w-10 text-right pr-2 text-muted-foreground/60 border-r border-border/40">{l.oldLineNum ?? ''}</td>
-                    <td className="select-none w-10 text-right pr-2 text-muted-foreground/60 border-r border-border/40">{l.newLineNum ?? ''}</td>
-                    <td className={`select-none w-5 text-center ${fg}`}>{sign}</td>
-                    <td className={`pl-2 whitespace-pre ${fg} w-full`}>
-                      {segMap.has(l) ? (
-                        <SegmentedText segments={segMap.get(l)!} kind={l.type === 'add' ? 'add' : 'del'} />
-                      ) : (
-                        l.text
-                      )}
-                    </td>
-                    {l.type === 'hunk' && hunkIdx !== -1 && (
-                      <td className="px-2 text-right">
-                        <button
-                          onClick={() => {
-                            const patch = buildHunkPatch(filePath, lines, hunkIdx)
-                            if (kind === 'staged') unstageHunk.mutate(patch)
-                            else stageHunk.mutate(patch)
-                          }}
-                          className="text-[10px] px-1.5 py-0.5 rounded bg-primary/20 text-primary hover:bg-primary/30 transition-colors whitespace-nowrap font-sans"
-                        >
-                          {kind === 'staged' ? 'Unstage hunk' : 'Stage hunk'}
-                        </button>
-                      </td>
+    <div className={`overflow-auto ${DIFF_BODY}`}>
+      {viewMode === 'split' ? (
+        <SplitDiffBody lines={lines} />
+      ) : (
+        <table className="w-full border-collapse">
+          <tbody>
+            {lines.map((l, i) => {
+              const fg = lineFg(l.type)
+              const sign = l.type === 'add' ? '+' : l.type === 'del' ? '−' : ' '
+              const hunkIdx = l.type === 'hunk' ? hunkIndices.indexOf(i) : -1
+              return (
+                <tr key={i} className={lineBg(l.type)}>
+                  <td className={DIFF_GUTTER}>{l.oldLineNum ?? ''}</td>
+                  <td className={DIFF_GUTTER}>{l.newLineNum ?? ''}</td>
+                  <td className={`select-none w-5 text-center ${fg}`}>{sign}</td>
+                  <td className={`pl-2 whitespace-pre ${fg} w-full`}>
+                    {segMap.has(l) ? (
+                      <SegmentedText segments={segMap.get(l)!} kind={l.type === 'add' ? 'add' : 'del'} />
+                    ) : (
+                      l.text
                     )}
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        )}
-      </div>
+                  </td>
+                  {l.type === 'hunk' && hunkIdx !== -1 ? (
+                    <td className="px-2 py-1 text-right select-none">
+                      <button
+                        onClick={() => {
+                          const patch = buildHunkPatch(filePath, lines, hunkIdx)
+                          if (kind === 'staged') unstageHunk.mutate(patch)
+                          else stageHunk.mutate(patch)
+                        }}
+                        className="h-6 px-2.5 rounded-md bg-elevated border border-line font-sans text-xs font-medium text-fg-secondary whitespace-nowrap hover:bg-elevated-hover hover:text-fg"
+                      >
+                        {kind === 'staged' ? 'Unstage hunk' : 'Stage hunk'}
+                      </button>
+                    </td>
+                  ) : <td />}
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      )}
     </div>
   )
 }
@@ -336,9 +356,7 @@ function FileRow({
   onAddToGitignore?: () => void
 }) {
   const label = file.isRenamed && file.oldName ? `${file.oldName} → ${file.name}` : file.name
-  const badge = file.isNew ? 'A' : file.isDeleted ? 'D' : file.isRenamed ? 'R' : file.isUnmerged ? 'U' : 'M'
-  const badgeColor = file.isNew ? 'text-[hsl(var(--graph-2))]' : file.isDeleted ? 'text-destructive' : file.isRenamed ? 'text-[hsl(var(--graph-4))]' : file.isUnmerged ? 'text-destructive' : 'text-[hsl(var(--graph-3))]'
-
+  const status = file.isNew ? 'A' : file.isDeleted ? 'D' : file.isRenamed ? 'R' : file.isUnmerged ? 'U' : 'M'
   const hasMenu = onDiscard || onAddToGitignore
 
   return (
@@ -346,28 +364,19 @@ function FileRow({
       <ContextMenuTrigger asChild>
         <div
           onClick={onClick}
-          className={`group flex items-center gap-1.5 px-2 py-1 cursor-pointer transition-colors ${active ? 'bg-primary/10' : 'hover:bg-muted/40'}`}
+          className={`group/row hover-overlay h-7 pl-2.5 pr-1 flex items-center gap-2 ${active ? 'selection-ring' : ''}`}
+          aria-current={active || undefined}
         >
-          <span className={`text-[10.5px] font-bold font-mono w-3 shrink-0 ${badgeColor}`}>{badge}</span>
-          <span className="truncate font-mono text-[10.5px] text-foreground/85 flex-1">{label}</span>
+          <FileStatusTag status={status} />
+          <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-fg">{label}</span>
           {action}
         </div>
       </ContextMenuTrigger>
       {hasMenu && (
         <ContextMenuContent className="w-48">
-          {onAddToGitignore && (
-            <ContextMenuItem onClick={onAddToGitignore}>
-              <FileText className="size-3.5 mr-2" />
-              Add to .gitignore
-            </ContextMenuItem>
-          )}
+          {onAddToGitignore && <ContextMenuItem icon={FileText} onClick={onAddToGitignore}>Add to .gitignore</ContextMenuItem>}
           {onDiscard && onAddToGitignore && <ContextMenuSeparator />}
-          {onDiscard && (
-            <ContextMenuItem onClick={onDiscard} className="text-destructive focus:text-destructive">
-              <Trash2 className="size-3.5 mr-2" />
-              Discard changes
-            </ContextMenuItem>
-          )}
+          {onDiscard && <ContextMenuItem icon={Trash2} danger onClick={onDiscard}>Discard changes</ContextMenuItem>}
         </ContextMenuContent>
       )}
     </ContextMenu>

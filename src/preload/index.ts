@@ -5,8 +5,10 @@ import { CHANNELS } from '../main/ipc/channels.js'
 const themeApi = {
   getTheme: (): Promise<{ shouldUseDarkColors: boolean; themeSource: 'system' | 'light' | 'dark' }> =>
     ipcRenderer.invoke(CHANNELS.THEME_GET),
-  setThemeSource: (source: 'system' | 'light' | 'dark'): Promise<void> =>
-    ipcRenderer.invoke(CHANNELS.THEME_SET, source),
+  /** `chrome`: the window's background, top bar and caption-button colours
+   *  for this mode under the user's custom theme. */
+  setThemeSource: (source: 'system' | 'light' | 'dark', chrome?: { background: string; toolbar: string; symbol: string }): Promise<void> =>
+    ipcRenderer.invoke(CHANNELS.THEME_SET, source, chrome),
   onThemeChanged: (cb: (dark: boolean) => void) => {
     const listener = (_: Electron.IpcRendererEvent, payload: { shouldUseDarkColors: boolean }) =>
       cb(payload.shouldUseDarkColors)

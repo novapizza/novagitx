@@ -5,9 +5,13 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
+  DialogFooter,
 } from '@/components/ui/dialog'
 import { useRemotes, useRemoteMutationsCRUD } from '@/hooks/useRepo'
 import type { Remote } from '@/types/git'
+import { Icon } from '@/components/nova/Icon'
+import { MessageBox, Wait, EmptyState } from '@/components/nova/Feedback'
+import { BUTTON, ACCENT_BUTTON, BARE_ICON_BUTTON, BARE_DANGER_ICON_BUTTON, TEXT_FIELD } from '@/components/nova/button-classes'
 
 interface RemotesDialogProps {
   open: boolean
@@ -40,129 +44,127 @@ export function RemotesDialog({ open, onOpenChange, repoPath }: RemotesDialogPro
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent>
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Cloud className="size-4 text-primary" />
-            Manage Remotes
-          </DialogTitle>
+          <DialogTitle>Manage remotes</DialogTitle>
         </DialogHeader>
 
-        <div className="space-y-2 py-1">
-          {isLoading && (
-            <div className="text-[12px] text-muted-foreground py-4 text-center">Loading remotes…</div>
-          )}
+        {isLoading && <Wait label="Loading remotes…" />}
 
-          {remotes.map((remote) => (
-            <div key={remote.name} className="rounded-md border border-border bg-muted/30 overflow-hidden">
-              {editingRemote?.name === remote.name ? (
-                <div className="flex items-center gap-2 px-3 py-2">
-                  <input
-                    autoFocus
-                    value={editName}
-                    onChange={(e) => setEditName(e.target.value)}
-                    onKeyDown={(e) => { if (e.key === 'Enter') handleRename(); if (e.key === 'Escape') setEditingRemote(null) }}
-                    className="flex-1 h-7 rounded-md border border-border bg-background px-2 text-[12px] font-mono outline-none focus:ring-1 focus:ring-primary/50"
-                    placeholder="New remote name"
-                  />
-                  <button
-                    onClick={handleRename}
-                    disabled={rename.isPending}
-                    className="text-[11px] px-2.5 h-7 rounded-md bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-40"
-                  >
-                    {rename.isPending ? '…' : 'Save'}
-                  </button>
-                  <button onClick={() => setEditingRemote(null)} className="text-[11px] px-2 h-7 text-muted-foreground hover:text-foreground">
-                    Cancel
-                  </button>
-                </div>
-              ) : (
-                <div className="flex items-center gap-2 px-3 py-2">
-                  <Cloud className="size-3.5 text-muted-foreground shrink-0" />
-                  <span className="text-[12.5px] font-semibold font-mono text-foreground">{remote.name}</span>
-                  <div className="flex-1 min-w-0">
-                    <div className="text-[11px] text-muted-foreground font-mono truncate">{remote.fetchUrl}</div>
-                  </div>
-                  <div className="flex items-center gap-1 shrink-0">
-                    <button
-                      onClick={() => { setEditingRemote(remote); setEditName(remote.name) }}
-                      className="p-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
-                      title="Rename"
-                    >
-                      <Pencil className="size-3" />
-                    </button>
-                    <button
-                      onClick={() => prune.mutate(remote.name)}
-                      disabled={prune.isPending}
-                      className="p-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors disabled:opacity-40"
-                      title="Prune stale remote-tracking branches"
-                    >
-                      <RefreshCw className="size-3" />
-                    </button>
-                    <button
-                      onClick={() => remove.mutate(remote.name)}
-                      disabled={remove.isPending}
-                      className="p-1 rounded hover:bg-destructive/20 text-muted-foreground hover:text-destructive transition-colors disabled:opacity-40"
-                      title="Remove remote"
-                    >
-                      <Trash2 className="size-3" />
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-          ))}
+        {remotes.length === 0 && !isLoading && <EmptyState icon={Cloud} label="No remotes" />}
 
-          {remotes.length === 0 && !isLoading && (
-            <p className="text-[12px] text-muted-foreground text-center py-4">No remotes configured</p>
-          )}
-
-          {/* Add new remote */}
-          {addingNew ? (
-            <div className="rounded-md border border-primary/40 bg-primary/5 p-3 space-y-2">
-              <div className="text-[11.5px] font-semibold text-primary">Add remote</div>
-              <div className="flex gap-2">
-                <input
-                  autoFocus
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
-                  placeholder="Name (e.g. origin)"
-                  className="w-28 h-7 rounded-md border border-border bg-background px-2 text-[12px] font-mono outline-none focus:ring-1 focus:ring-primary/50"
-                />
-                <input
-                  value={newUrl}
-                  onChange={(e) => setNewUrl(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === 'Enter') handleAdd(); if (e.key === 'Escape') setAddingNew(false) }}
-                  placeholder="URL"
-                  className="flex-1 h-7 rounded-md border border-border bg-background px-2 text-[12px] font-mono outline-none focus:ring-1 focus:ring-primary/50"
-                />
+        {remotes.length > 0 && (
+          <div className="rounded-lg bg-toolbar border border-line divide-y divide-line-subtle overflow-y-auto min-h-0">
+            {remotes.map((remote) => (
+              <div key={remote.name} className="min-h-[40px] px-3 py-1 flex items-center gap-3">
+                {editingRemote?.name === remote.name ? (
+                  <>
+                    <input
+                      autoFocus
+                      value={editName}
+                      onChange={(e) => setEditName(e.target.value)}
+                      onKeyDown={(e) => { if (e.key === 'Enter') handleRename(); if (e.key === 'Escape') setEditingRemote(null) }}
+                      className={`${TEXT_FIELD} flex-1 min-w-0 font-mono`}
+                      placeholder="New remote name"
+                    />
+                    <button onClick={() => setEditingRemote(null)} className={BUTTON}>
+                      Cancel
+                    </button>
+                    <button onClick={handleRename} disabled={rename.isPending} className={ACCENT_BUTTON}>
+                      {rename.isPending ? 'Renaming…' : 'Rename'}
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <Icon icon={Cloud} size={16} className="text-fg-secondary" />
+                    <div className="min-w-0 flex-1">
+                      <p className="font-mono text-[11px] font-medium text-fg truncate">{remote.name}</p>
+                      <p className="font-mono text-[10px] font-medium text-fg-secondary truncate">{remote.fetchUrl}</p>
+                    </div>
+                    <div className="flex items-center gap-3 shrink-0">
+                      <button
+                        onClick={() => { setEditingRemote(remote); setEditName(remote.name) }}
+                        className={BARE_ICON_BUTTON}
+                        data-tip="Rename"
+                        aria-label={`Rename ${remote.name}`}
+                      >
+                        <Icon icon={Pencil} size={16} />
+                      </button>
+                      <button
+                        onClick={() => prune.mutate(remote.name)}
+                        disabled={prune.isPending}
+                        className={BARE_ICON_BUTTON}
+                        data-tip="Prune"
+                        aria-label={`Prune stale remote-tracking branches of ${remote.name}`}
+                      >
+                        <Icon icon={RefreshCw} size={16} />
+                      </button>
+                      <button
+                        onClick={() => remove.mutate(remote.name)}
+                        disabled={remove.isPending}
+                        className={BARE_DANGER_ICON_BUTTON}
+                        data-tip="Remove"
+                        aria-label={`Remove ${remote.name}`}
+                      >
+                        <Icon icon={Trash2} size={16} />
+                      </button>
+                    </div>
+                  </>
+                )}
               </div>
-              {add.isError && (
-                <p className="text-[11px] text-destructive">{String((add.error as any)?.message ?? 'Failed')}</p>
-              )}
-              <div className="flex gap-2">
-                <button
-                  onClick={handleAdd}
-                  disabled={!newName.trim() || !newUrl.trim() || add.isPending}
-                  className="text-[11px] px-3 h-7 rounded-md bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-40 font-medium"
-                >
-                  {add.isPending ? 'Adding…' : 'Add'}
-                </button>
-                <button onClick={() => setAddingNew(false)} className="text-[11px] px-2 h-7 text-muted-foreground hover:text-foreground">
-                  Cancel
-                </button>
-              </div>
+            ))}
+          </div>
+        )}
+
+        {addingNew ? (
+          <div className="flex flex-col gap-2">
+            <label className="text-xs font-medium text-fg-secondary">Add remote</label>
+            <div className="flex gap-3">
+              <input
+                autoFocus
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                placeholder="Name (e.g. origin)"
+                aria-label="Remote name"
+                className={`${TEXT_FIELD} w-36 font-mono`}
+              />
+              <input
+                value={newUrl}
+                onChange={(e) => setNewUrl(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') handleAdd(); if (e.key === 'Escape') setAddingNew(false) }}
+                placeholder="URL"
+                aria-label="Remote URL"
+                className={`${TEXT_FIELD} flex-1 min-w-0 font-mono`}
+              />
             </div>
-          ) : (
-            <button
-              onClick={() => setAddingNew(true)}
-              className="w-full flex items-center gap-1.5 px-3 py-2 rounded-md border border-dashed border-border text-[12px] text-muted-foreground hover:text-foreground hover:border-border/80 transition-colors"
-            >
-              <Plus className="size-3.5" />
-              Add remote
-            </button>
-          )}
-        </div>
+            {add.isError && (
+              <MessageBox kind="error" title="Couldn't add remote" detail={String((add.error as any)?.message ?? '')} />
+            )}
+            <div className="flex justify-end gap-3">
+              <button onClick={() => setAddingNew(false)} className={BUTTON}>
+                Cancel
+              </button>
+              <button
+                onClick={handleAdd}
+                disabled={!newName.trim() || !newUrl.trim() || add.isPending}
+                className={ACCENT_BUTTON}
+              >
+                {add.isPending ? 'Adding…' : 'Add remote'}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button onClick={() => setAddingNew(true)} className={`${BUTTON} self-start`}>
+            <Icon icon={Plus} size={16} />
+            Add remote
+          </button>
+        )}
+
+        <DialogFooter>
+          <button onClick={() => onOpenChange(false)} className={BUTTON}>
+            Done
+          </button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   )
