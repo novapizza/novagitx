@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Plus, Copy, KeyRound, SlidersHorizontal, Palette, Github, FileCog, FileText, Keyboard, RotateCcw } from 'lucide-react'
+import { Plus, Copy, KeyRound, SlidersHorizontal, Palette, Github, FileCog, FileText, Keyboard, RotateCcw, Info, RefreshCw } from 'lucide-react'
 import { useGitConfig, useGitConfigMutations } from '@/hooks/useRepo'
 import { gitApi } from '@/api/git'
 import type { GitConfigEntry } from '@/types/git'
@@ -14,10 +14,11 @@ import { previewPick, setPick, setShowThemeButton, useShowThemeButton, useThemeP
 import { Segmented } from '@/components/nova/Segmented'
 import { Icon, type IconComponent } from '@/components/nova/Icon'
 import { MessageBox, Wait, EmptyState } from '@/components/nova/Feedback'
-import { ACCENT_BUTTON, BUTTON, ICON_BUTTON, TEXT_AREA, TEXT_FIELD } from '@/components/nova/button-classes'
+import { ACCENT_BUTTON, BUTTON, ICON_BUTTON, ICON_BUTTON_FRAME, TEXT_AREA, TEXT_FIELD } from '@/components/nova/button-classes'
 import { toast } from '@/lib/toast'
+import { checkNow, useUpdateState } from '@/lib/updates'
 
-export type SettingsTab = 'general' | 'appearance' | 'github' | 'config' | 'template' | 'ssh' | 'keys'
+export type SettingsTab = 'general' | 'appearance' | 'github' | 'config' | 'template' | 'ssh' | 'keys' | 'about'
 
 const NAV: { id: SettingsTab; icon: IconComponent; label: string }[] = [
   { id: 'general', icon: SlidersHorizontal, label: 'General' },
@@ -27,6 +28,7 @@ const NAV: { id: SettingsTab; icon: IconComponent; label: string }[] = [
   { id: 'template', icon: FileText, label: 'Commit template' },
   { id: 'ssh', icon: KeyRound, label: 'SSH keys' },
   { id: 'keys', icon: Keyboard, label: 'Keyboard' },
+  { id: 'about', icon: Info, label: 'About' },
 ]
 
 /** Settings, built like Lumia's (src/windows/settings/Settings.tsx): a page
@@ -36,6 +38,7 @@ const NAV: { id: SettingsTab; icon: IconComponent; label: string }[] = [
  *  shows the on state and closes it. */
 export function SettingsPage({ repoPath, initialTab }: { repoPath: string | null; initialTab?: SettingsTab }) {
   const [active, setActive] = useState<SettingsTab>(initialTab ?? 'general')
+  const updateReady = useUpdateState().phase === 'ready'
   const scrollRef = useRef<HTMLDivElement>(null)
   // While a jump scrolls the page, the scroll spy keeps the picked section.
   const jumpLock = useRef(false)
@@ -86,6 +89,9 @@ export function SettingsPage({ repoPath, initialTab }: { repoPath: string | null
           >
             <Icon icon={icon} size={16} />
             {label}
+            {id === 'about' && updateReady && (
+              <span className={`ml-auto w-1.5 h-1.5 rounded-full ${active === id ? 'bg-on-accent' : 'bg-accent'}`} aria-label="New" />
+            )}
           </button>
         ))}
       </nav>
@@ -106,6 +112,7 @@ export function SettingsPage({ repoPath, initialTab }: { repoPath: string | null
           <Section id="template" title="Commit template"><TemplateSection /></Section>
           <Section id="ssh" title="SSH keys"><SshSection /></Section>
           <Section id="keys" title="Keyboard"><HotkeysPanel /></Section>
+          <Section id="about" title="About"><AboutSection /></Section>
         </div>
       </div>
     </div>
@@ -211,6 +218,49 @@ function ResetButton({ label, onClick }: { label: string; onClick: () => void })
     <button type="button" onClick={onClick} data-tip="Reset" aria-label={`Reset ${label} to default`} className={ICON_BUTTON}>
       <Icon icon={RotateCcw} size={16} />
     </button>
+  )
+}
+
+// ── About ───────────────────────────────────────────────────────────────────
+
+/** As in Lumia's About (Nova › Updates and release notes): the version, and
+ *  what the updater found. NovaGitX's updater still downloads a new version
+ *  on its own (design/STYLEGUIDE.md › Differs), so the row shows it
+ *  downloading, then Restart with the new-things dot installs it. Check
+ *  checks at once; dev builds never check, so they get no Check. */
+function AboutSection() {
+  const update = useUpdateState()
+  const canCheck = !import.meta.env.DEV && update.phase !== 'downloading' && update.phase !== 'ready'
+  const description =
+    update.phase === 'downloading' ? `Version ${update.version} is downloading`
+    : update.phase === 'ready' ? `Version ${update.version} is ready`
+    : update.phase === 'latest' ? 'Latest version'
+    : undefined
+  return (
+    <Group>
+      <Row label={`Version ${__APP_VERSION__}`} description={description}>
+        <div className="flex items-center gap-3">
+          {canCheck && (
+            <button
+              onClick={checkNow}
+              disabled={update.phase === 'checking'}
+              className={update.phase === 'checking' ? `${ICON_BUTTON_FRAME} text-fg-secondary` : ICON_BUTTON}
+              data-tip="Check"
+              aria-label="Check for updates"
+            >
+              <Icon icon={RefreshCw} size={16} className={update.phase === 'checking' ? 'animate-spin' : ''} />
+            </button>
+          )}
+          {update.phase === 'downloading' && <button disabled className={BUTTON}>Updating…</button>}
+          {update.phase === 'ready' && (
+            <button onClick={() => window.appOS.installUpdate()} className={`${BUTTON} relative`}>
+              Restart
+              <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-accent pointer-events-none" />
+            </button>
+          )}
+        </div>
+      </Row>
+    </Group>
   )
 }
 

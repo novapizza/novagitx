@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { toast, dismissToast } from '@/lib/toast'
 import type { UpdateStatus } from '@/api/git'
+import { applyStatus, isManual, setManual } from '@/lib/updates'
 
 /**
  * Subscribes to auto-update status from the main process and shows it as
@@ -9,24 +10,25 @@ import type { UpdateStatus } from '@/api/git'
  * App stacks above the other toasts until it's closed.
  *
  * Background checks stay quiet on "up to date" and on errors. A check from
- * the "Check for Updates…" menu item sets a one-shot manual flag (via
- * `onManualUpdateCheck`) so its result always shows.
+ * the "Check for Updates…" menu item or Settings › About's Check sets a
+ * one-shot manual flag (lib/updates.ts) so its result always shows. Every
+ * status also goes to lib/updates.ts for About and the new-things dot.
  */
 export function useAutoUpdate(): { readyVersion: string | null; dismiss: () => void } {
-  const manualRef = useRef(false)
   const waitToast = useRef<number | null>(null)
   const [readyVersion, setReadyVersion] = useState<string | null>(null)
 
   useEffect(() => {
     const offManual = window.appOS.onManualUpdateCheck(() => {
-      manualRef.current = true
+      setManual(true)
       waitToast.current = toast('Checking for updates…', { kind: 'progress' })
     })
 
     const offStatus = window.appOS.onUpdateStatus((status: UpdateStatus) => {
-      const manual = manualRef.current
+      applyStatus(status)
+      const manual = isManual()
       // Any result ends the manual window.
-      if (status.state !== 'checking') manualRef.current = false
+      if (status.state !== 'checking') setManual(false)
 
       switch (status.state) {
         case 'available':

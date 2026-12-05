@@ -13,6 +13,7 @@ import { ICON_BUTTON, ICON_BUTTON_FRAME } from '@/components/nova/button-classes
 import { OnStrip } from '@/components/nova/OnStrip'
 import { useKeyTip } from '@/hooks/useKeyTip'
 import { useShowThemeButton } from '@/lib/themePicks'
+import { useUpdateState } from '@/lib/updates'
 
 // Today's app logo (public/logo.png): the Nova icon kit's isn't approved yet
 // (Jasper, 2026-12-05; design/STYLEGUIDE.md › Differs).
@@ -80,6 +81,8 @@ export function TitleBar({
   const pushTip = useKeyTip('Push', 'remote.push')
   const fetchTip = useKeyTip('Fetch', 'remote.fetch')
   const settingsTip = useKeyTip('Settings', 'repo.settings')
+  // A downloaded update waits in Settings › About: the new-things dot.
+  const updateReady = useUpdateState().phase === 'ready'
 
   return (
     <header
@@ -165,11 +168,13 @@ export function TitleBar({
               aria-pressed
             >
               <Icon icon={Settings} size={16} />
+              {updateReady && <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-accent pointer-events-none" />}
               <OnStrip />
             </button>
           ) : (
-            <button onClick={onOpenSettings} className={ICON_BUTTON} data-tip={settingsTip} aria-label="Settings">
+            <button onClick={onOpenSettings} className={`${ICON_BUTTON} relative`} data-tip={settingsTip} aria-label={updateReady ? 'Settings, update ready' : 'Settings'}>
               <Icon icon={Settings} size={16} />
+              {updateReady && <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-accent pointer-events-none" />}
             </button>
           )}
         </div>

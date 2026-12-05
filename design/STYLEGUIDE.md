@@ -111,6 +111,7 @@ A page in place of the sidebar and main column, built like Lumia's (Jasper, 2026
 - **Git config:** "Edit config for", Repository | Global, then a row per key (the label, the key in mono under it, a text field), Save changes at the bottom right.
 - **Commit template:** the file's path and Reload in a row, the template in a text area, Save template.
 - **SSH keys:** a row per key with Copy; New key opens a captioned group with Cancel and Create key.
+- **About** (Jasper, 2026-12-05, as in Lumia): "Version 1.0.5" (no date: NovaGitX has no release notes), and under it what the updater found: "Latest version", "Version 1.0.6 is downloading", "Version 1.0.6 is ready". Check (an icon button, installed builds only) checks at once; Restart with the new-things dot installs a downloaded update. The dot also sits on the Settings gear and the About entry in the list. The menu bar's Check for Updates… stays.
 - **Keyboard:** as Lumia's Hotkeys: a folded group per kind of action, the keys as key caps. A click on the caps records ("Press keys", on strip, tooltip "Esc cancels"); a key in use is refused with "⇧⌘P is used by Pull. Change that one first." in red under the groups; a changed row gets a reset button left of its keys. No Reset all.
 
 ### Command palette
@@ -166,6 +167,8 @@ Nova's dialog as written. Today's dialogs carry an X in the corner, a centred ti
 | Graph lanes keep six colours (Jasper, 2026-12-05) | Greyscale plus one accent | They draw the user's history (content), and lanes need telling apart. |
 | Status bar with counts over the bottom bar | Bottom bar holds only the sign-off | Same as NovaFinder. |
 | The top bar shows today's raster logo (`public/logo.png`), and the app keeps its current icon (Jasper, 2026-12-05) | The bare mark `logo.svg` from the Nova icon kit, and the kit's app icon | The kit's icons aren't approved yet. |
+| The top bar's account menu switches the active GitHub account, besides Settings › GitHub's Use (Jasper, 2026-12-05) | All settings live on the Settings page | A quick switch where the GitHub controls are; the page keeps the full list. |
+| Unified / Split for diffs sits in the details panel's bar and is remembered (Jasper, 2026-12-05) | All settings live on the Settings page | It changes the view you're looking at, like a filter, so it sits next to the diff. |
 | The native menu bar keeps Title Case | Sentence case | macOS writes menu bar items in Title Case. |
 | Diff text, commit messages and commit fields take a selection (`select-text`) (Jasper, 2026-12-05) | Only text fields take a selection | People copy lines out of a diff and words out of a commit message. Copy buttons cover a whole diff or hash, not a part. |
 | Undo's tooltip names the action ("Undo checkout"), or "Commit or stash first" when it can't run (Jasper, 2026-12-05) | Tooltips are one word | "Undo" alone doesn't say what goes back, and the disabled state needs its reason. |
