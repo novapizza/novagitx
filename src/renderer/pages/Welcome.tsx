@@ -10,7 +10,10 @@ import { BottomBar } from '@/components/nova/BottomBar'
 import { Icon } from '@/components/nova/Icon'
 import { Avatar } from '@/components/nova/Avatar'
 import { ACCENT_BUTTON, BARE_ICON_BUTTON, BUTTON } from '@/components/nova/button-classes'
-import logo from '@/assets/logo.svg'
+
+// Today's app logo (public/logo.png): the Nova icon kit's isn't approved yet
+// (Jasper, 2026-12-05; design/STYLEGUIDE.md › Differs).
+const logo = `${import.meta.env.BASE_URL}logo.png`
 
 /** No repository open (design/STYLEGUIDE.md › Welcome): the top and bottom
  *  bars, then an empty state with the ways in, and recent repositories as

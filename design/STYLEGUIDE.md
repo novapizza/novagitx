@@ -155,8 +155,8 @@ Nova's dialog as written. Today's dialogs carry an X in the corner, a centred ti
 ## Sign-off, icon and logo
 
 - **Sign-off** (Jasper, 2026-12-05): "Made with love by devs in Hanoi and a pixel pusher in Berlin", the line Lumia and NovaFinder use.
-- **App icon:** copied from `~/Documents/SaaS/Nova/icons/out/novagitx/` (`icon.icns`, `icon.ico`, `icon.png`) into `build/`, and `resources/icon.png`. `scripts/gen-icons.mjs` and `scripts/regen-logo.mjs` go, since the Nova kit makes these files.
-- **Logo in the top bar:** `logo.svg` from the same folder, at 30px.
+- **App icon:** today's icon stays (`build/`, `resources/icon.png`, made by `scripts/gen-icons.mjs` and `scripts/regen-logo.mjs`). The Nova icon kit's (`~/Documents/SaaS/Nova/icons/out/novagitx/`) isn't approved yet (Jasper, 2026-12-05); once it is, copy it in as `icons/README.md` says and drop the two scripts.
+- **Logo in the top bar:** today's `public/logo.png` at 30px until then (see Differs).
 
 ## Differs from Nova
 
@@ -165,6 +165,7 @@ Nova's dialog as written. Today's dialogs carry an X in the corner, a centred ti
 | Diffs, hashes and paths use the system mono (`ui-monospace`: SF Mono, Consolas) | Manrope only; mono for count badges | Code needs fixed-width columns. Today's JetBrains Mono from Google Fonts goes. |
 | Graph lanes keep six colours (Jasper, 2026-12-05) | Greyscale plus one accent | They draw the user's history (content), and lanes need telling apart. |
 | Status bar with counts over the bottom bar | Bottom bar holds only the sign-off | Same as NovaFinder. |
+| The top bar shows today's raster logo (`public/logo.png`), and the app keeps its current icon (Jasper, 2026-12-05) | The bare mark `logo.svg` from the Nova icon kit, and the kit's app icon | The kit's icons aren't approved yet. |
 | The native menu bar keeps Title Case | Sentence case | macOS writes menu bar items in Title Case. |
 | Diff text, commit messages and commit fields take a selection (`select-text`) (Jasper, 2026-12-05) | Only text fields take a selection | People copy lines out of a diff and words out of a commit message. Copy buttons cover a whole diff or hash, not a part. |
 | Undo's tooltip names the action ("Undo checkout"), or "Commit or stash first" when it can't run (Jasper, 2026-12-05) | Tooltips are one word | "Undo" alone doesn't say what goes back, and the disabled state needs its reason. |

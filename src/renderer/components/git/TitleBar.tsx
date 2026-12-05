@@ -13,7 +13,10 @@ import { ICON_BUTTON, ICON_BUTTON_FRAME } from '@/components/nova/button-classes
 import { OnStrip } from '@/components/nova/OnStrip'
 import { useKeyTip } from '@/hooks/useKeyTip'
 import { useShowThemeButton } from '@/lib/themePicks'
-import logo from '@/assets/logo.svg'
+
+// Today's app logo (public/logo.png): the Nova icon kit's isn't approved yet
+// (Jasper, 2026-12-05; design/STYLEGUIDE.md › Differs).
+const logo = `${import.meta.env.BASE_URL}logo.png`
 
 interface TitleBarProps {
   /** Welcome (no repository open): only the logo and the theme button. */
