@@ -1,215 +1,267 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-/* macOS Sonoma-inspired design system. All colors HSL. */
+/* Colour roles: Nova Style Guide › Colour (~/Documents/SaaS/Nova/STYLEGUIDE.md),
+   values as in Lumia's src/index.css. Components use only these roles
+   (bg-toolbar, text-fg-secondary, border-line, bg-accent…), never raw
+   colours, so both themes come from the two blocks below. Dark is the
+   default; html.light switches. NovaGitX's own roles (lane-*, diff-*) are in
+   design/STYLEGUIDE.md › Extra colours. The main process keeps its own copy
+   of the window colours in src/main/themeChrome.ts (scripts/check-theme-chrome.mjs
+   holds the two equal). */
+:root {
+  /* Surfaces */
+  --color-background: #131313;
+  --color-content: #0e0e0e;
+  --color-toolbar: #151515;
+  --color-elevated: #1d1d1d;
+  --color-toolbar-hover: #212121;
+  --color-elevated-hover: #282828;
+  --color-hover-overlay: rgba(255, 255, 255, 0.05);
+  --color-scrim: rgba(8, 8, 8, 0.72);
 
-@layer base {
-  :root {
-    /* Desktop wallpaper backdrop (visible behind window) */
-    --desktop: 220 60% 18%;
-    --desktop-2: 280 50% 25%;
+  /* Lines: see-through, they blend with what they sit on */
+  --color-line-subtle: rgba(231, 231, 231, 0.07);
+  --color-line: rgba(231, 231, 231, 0.12);
+  --color-line-strong: rgba(231, 231, 231, 0.22);
 
-    /* Window vibrancy surfaces */
-    --background: 0 0% 100%;
-    --foreground: 220 15% 14%;
+  /* Text and icons */
+  --color-fg: #e7e7e7;
+  --color-fg-secondary: #b4b4b4;
+  --color-fg-tertiary: #888888;
+  --color-fg-disabled: #535353;
+  --color-fg-faint: #464646;
 
-    --window: 0 0% 99%;
-    --window-foreground: 220 15% 14%;
+  /* Accent (one value in both themes) */
+  --color-accent: #7440d5;
+  --color-accent-hover: #6931c8;
+  --color-accent-text: var(--color-accent);
+  --color-accent-text-hover: oklch(0.64 0.2 293.5);
+  --color-on-accent: #ffffff;
+  --color-focus: var(--color-accent);
 
-    --titlebar: 220 14% 96%;
-    --titlebar-border: 220 13% 88%;
+  /* Tooltip: dark in both themes */
+  --color-tooltip: #1d1d1d;
+  --color-tooltip-ring: #343434;
+  --color-on-tooltip: #ffffff;
 
-    --sidebar-background: 220 18% 96%;
-    --sidebar-foreground: 220 15% 25%;
-    --sidebar-muted: 220 10% 50%;
-    --sidebar-accent: 211 100% 50%;
-    --sidebar-accent-foreground: 0 0% 100%;
-    --sidebar-border: 220 13% 90%;
-    --sidebar-hover: 220 14% 92%;
+  /* Status */
+  --color-danger: #db232f;
+  --color-danger-hover: #c91927;
+  --color-on-danger: #ffffff;
+  --color-danger-subtle: #371210;
+  --color-danger-text: #e84b50;
+  --color-danger-text-hover: oklch(0.754 0.154 22.8);
+  --color-warning-subtle: #421e00;
+  --color-warning-text: #e67a2a;
+  --color-warning-text-hover: oklch(0.81 0.122 52.1);
+  --color-warning-line: #421e00;
+  --color-success-subtle: #002712;
+  --color-success-text: #6dd797;
 
-    --card: 0 0% 100%;
-    --card-foreground: 220 15% 14%;
+  /* NovaGitX: graph lanes (content colours). Derived like Lumia's kind-*
+     roles: OKLCH lightness .66 dark / .55 light, chroma .175. Hues follow
+     the six lanes NovaGitX had before (blue, green, orange, purple, pink,
+     cyan); blue and pink take Lumia's kind-image / kind-video hues. */
+  --color-lane-1: oklch(0.66 0.175 255);
+  --color-lane-2: oklch(0.66 0.175 150);
+  --color-lane-3: oklch(0.66 0.175 60);
+  --color-lane-4: oklch(0.66 0.175 300);
+  --color-lane-5: oklch(0.66 0.175 345);
+  --color-lane-6: oklch(0.66 0.175 210);
 
-    --popover: 0 0% 100%;
-    --popover-foreground: 220 15% 14%;
+  /* NovaGitX: diff lines from the status pairs; a changed word mixes the
+     line's pale fill toward its text colour by --tag-mix (Nova's list-row
+     tag pill step). */
+  --tag-mix: 20%;
+  --color-diff-add: var(--color-success-subtle);
+  --color-diff-add-text: var(--color-success-text);
+  --color-diff-add-word: color-mix(in srgb, var(--color-success-subtle), var(--color-success-text) var(--tag-mix));
+  --color-diff-del: var(--color-danger-subtle);
+  --color-diff-del-text: var(--color-danger-text);
+  --color-diff-del-word: color-mix(in srgb, var(--color-danger-subtle), var(--color-danger-text) var(--tag-mix));
 
-    /* macOS accent blue */
-    --primary: 211 100% 50%;
-    --primary-foreground: 0 0% 100%;
+  /* Selected row or card: an inset accent outline */
+  --selection-ring: 1px;
+  /* The off toggle's knob, a step lighter in light mode */
+  --toggle-knob-off: var(--color-fg-secondary);
+  --toggle-knob-off-hover: var(--color-fg);
 
-    --secondary: 220 14% 94%;
-    --secondary-foreground: 220 15% 20%;
-
-    --muted: 220 14% 96%;
-    --muted-foreground: 220 9% 46%;
-
-    --accent: 211 100% 50%;
-    --accent-foreground: 0 0% 100%;
-
-    --destructive: 0 72% 51%;
-    --destructive-foreground: 0 0% 100%;
-
-    --border: 220 13% 91%;
-    --input: 220 13% 91%;
-    --ring: 211 100% 50%;
-
-    --radius: 0.625rem;
-
-    /* Traffic lights */
-    --tl-close: 358 75% 60%;
-    --tl-min: 42 95% 55%;
-    --tl-max: 130 50% 50%;
-
-    /* Branch graph colors */
-    --graph-1: 211 100% 55%;
-    --graph-2: 145 65% 45%;
-    --graph-3: 35 95% 55%;
-    --graph-4: 280 70% 60%;
-    --graph-5: 350 80% 60%;
-    --graph-6: 190 80% 50%;
-
-    /* Diff colors */
-    --diff-add: 145 60% 92%;
-    --diff-add-fg: 145 70% 25%;
-    --diff-add-bar: 145 65% 45%;
-    --diff-del: 0 75% 95%;
-    --diff-del-fg: 0 70% 35%;
-    --diff-del-bar: 0 70% 55%;
-    /* Stronger backgrounds for changed words inside a changed line. */
-    --diff-add-word: 145 60% 78%;
-    --diff-del-word: 0 72% 85%;
-
-    --shadow-window: 0 30px 80px -20px hsl(220 40% 5% / 0.55), 0 8px 20px -8px hsl(220 40% 5% / 0.35);
-    --shadow-popover: 0 12px 32px -8px hsl(220 40% 5% / 0.25);
-  }
-
-  .dark {
-    --desktop: 230 30% 8%;
-    --desktop-2: 260 35% 12%;
-
-    --background: 220 14% 13%;
-    --foreground: 220 14% 92%;
-
-    --window: 220 14% 14%;
-    --window-foreground: 220 14% 92%;
-
-    --titlebar: 220 12% 17%;
-    --titlebar-border: 220 10% 22%;
-
-    --sidebar-background: 220 12% 15%;
-    --sidebar-foreground: 220 12% 80%;
-    --sidebar-muted: 220 8% 55%;
-    --sidebar-accent: 211 100% 55%;
-    --sidebar-accent-foreground: 0 0% 100%;
-    --sidebar-border: 220 10% 22%;
-    --sidebar-hover: 220 10% 20%;
-
-    --card: 220 12% 16%;
-    --card-foreground: 220 14% 92%;
-
-    --popover: 220 12% 18%;
-    --popover-foreground: 220 14% 92%;
-
-    --primary: 211 100% 55%;
-    --primary-foreground: 0 0% 100%;
-
-    --secondary: 220 10% 22%;
-    --secondary-foreground: 220 14% 92%;
-
-    --muted: 220 10% 20%;
-    --muted-foreground: 220 8% 65%;
-
-    --accent: 211 100% 55%;
-    --accent-foreground: 0 0% 100%;
-
-    --border: 220 10% 22%;
-    --input: 220 10% 22%;
-    --ring: 211 100% 55%;
-
-    --diff-add: 145 40% 18%;
-    --diff-add-fg: 145 60% 75%;
-    --diff-del: 0 40% 22%;
-    --diff-del-fg: 0 70% 80%;
-    --diff-add-word: 145 50% 32%;
-    --diff-del-word: 0 55% 38%;
-
-    --shadow-window: 0 30px 80px -20px hsl(0 0% 0% / 0.7), 0 8px 20px -8px hsl(0 0% 0% / 0.5);
-  }
+  /* Icon line widths in screen pixels (Nova › Icons) */
+  --icon-stroke: 1.25px;
+  --icon-stroke-sm: 1px;
+  --icon-stroke-boost: 0.35px;
+  --icon-stroke-dark-ink: calc(var(--icon-stroke) + var(--icon-stroke-boost));
+  --icon-stroke-sm-dark-ink: calc(var(--icon-stroke-sm) + var(--icon-stroke-boost));
 }
 
+html.light {
+  --color-background: #f5f5f5;
+  --color-content: #f0f0f0;
+  --color-toolbar: #f7f7f7;
+  --color-elevated: #ffffff;
+  --color-toolbar-hover: #ececec;
+  --color-elevated-hover: #f4f4f4;
+  --color-hover-overlay: rgba(0, 0, 0, 0.045);
+  --color-scrim: rgba(29, 29, 29, 0.45);
+
+  --color-line-subtle: rgba(29, 29, 29, 0.1);
+  --color-line: rgba(29, 29, 29, 0.14);
+  --color-line-strong: rgba(29, 29, 29, 0.22);
+
+  --color-fg: #1d1d1d;
+  --color-fg-secondary: #575757;
+  --color-fg-tertiary: #6a6a6a;
+  --color-fg-disabled: #b1b1b1;
+  --color-fg-faint: #c1c1c1;
+
+  --color-accent-text-hover: oklch(0.40 0.21 293.5);
+
+  --color-danger: #d41828;
+  --color-danger-hover: #c3001f;
+  --color-danger-subtle: #ffecea;
+  --color-danger-text: #c21725;
+  --color-danger-text-hover: oklch(0.401 0.2 25);
+  --color-warning-subtle: #ffead9;
+  --color-warning-text: #b95a00;
+  --color-warning-text-hover: oklch(0.453 0.147 52.4);
+  --color-warning-line: #e4c9b5;
+  --color-success-subtle: #e0f9e7;
+  --color-success-text: #007742;
+
+  --color-lane-1: oklch(0.55 0.175 255);
+  --color-lane-2: oklch(0.55 0.175 150);
+  --color-lane-3: oklch(0.55 0.175 60);
+  --color-lane-4: oklch(0.55 0.175 300);
+  --color-lane-5: oklch(0.55 0.175 345);
+  --color-lane-6: oklch(0.55 0.175 210);
+
+  --tag-mix: 12%;
+  --selection-ring: 1.5px;
+  --toggle-knob-off: var(--color-fg-tertiary);
+  --toggle-knob-off-hover: var(--color-fg-secondary);
+
+  --icon-line: var(--icon-stroke-dark-ink);
+  --icon-line-sm: var(--icon-stroke-sm-dark-ink);
+}
+
+/* Native widgets (select lists, scroll bars) in the app's theme. */
+html { color-scheme: dark; }
+html.light { color-scheme: light; }
+
 @layer base {
-  * {
-    @apply border-border;
-  }
-  html, body, #root {
-    height: 100%;
-  }
+  * { border-color: var(--color-line); }
+  html, body, #root { height: 100%; }
   body {
-    @apply text-foreground;
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
-    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+    font-family: 'Manrope', sans-serif;
+    background: var(--color-background);
+    color: var(--color-fg);
+    margin: 0;
+    overflow: hidden;
+    user-select: none;
     -webkit-font-smoothing: antialiased;
-    background:
-      radial-gradient(1200px 800px at 20% 10%, hsl(var(--desktop-2)) 0%, transparent 60%),
-      radial-gradient(1000px 700px at 90% 90%, hsl(280 60% 30%) 0%, transparent 55%),
-      linear-gradient(160deg, hsl(var(--desktop)), hsl(220 70% 10%));
-    background-attachment: fixed;
   }
-  .font-mono {
-    font-family: 'JetBrains Mono', 'SF Mono', ui-monospace, monospace;
+  /* Text fields take a selection; nothing else does (Nova › Type). */
+  input, textarea, [contenteditable="true"] { user-select: text; }
+
+  /* The arrow on every control; the pointing hand only on links to a web
+     page, which opt in with cursor-pointer (Nova › Tooltips and cursors). */
+  a, button, [role="button"], [role="menuitem"], [role="tab"], select, summary, label,
+  input[type="checkbox"], input[type="radio"], input[type="range"] {
+    cursor: default;
+  }
+  a, img { -webkit-user-drag: none; }
+
+  /* Keyboard focus: one 2px ring, drawn inside the control (Nova › Keyboard
+     and focus). In @layer base so a utility can still turn it off. */
+  :focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: -2px;
+  }
+  select[data-mouse-focus]:focus-visible { outline: none; }
+
+  select option {
+    background-color: var(--color-elevated);
+    color: var(--color-fg);
   }
 }
 
-@layer components {
-  .mac-window {
-    @apply rounded-[12px] overflow-hidden border;
-    background: hsl(var(--window));
-    border-color: hsl(var(--titlebar-border));
-    box-shadow: var(--shadow-window);
-    backdrop-filter: saturate(1.4) blur(20px);
-  }
-  .vibrancy {
-    background: hsl(var(--sidebar-background) / 0.85);
-    backdrop-filter: saturate(1.6) blur(30px);
-  }
-  .titlebar-vibrancy {
-    background: hsl(var(--titlebar) / 0.85);
-    backdrop-filter: saturate(1.6) blur(30px);
-    -webkit-app-region: drag;
-    app-region: drag;
-  }
-  .titlebar-vibrancy button,
-  .titlebar-vibrancy a,
-  .titlebar-vibrancy input,
-  .titlebar-vibrancy select,
-  .titlebar-vibrancy textarea,
-  .titlebar-vibrancy .no-drag,
-  .titlebar-vibrancy [role="button"],
-  .titlebar-vibrancy [role="menu"],
-  .titlebar-vibrancy [role="menuitem"] {
-    -webkit-app-region: no-drag;
-    app-region: no-drag;
-  }
+/* System scroll bars (Nova › Scrolling): no ::-webkit-scrollbar styling,
+   only the thumb colour. Inherits, so html covers every scroll area. */
+html { scrollbar-color: var(--color-line) transparent; }
+
+/* Icons (components/nova/Icon.tsx): one line width in screen pixels at
+   every size; 1px at 14 / 16 / 20px, 1.25px at 24px, plus 0.35px for dark
+   icons on light grounds (every icon in light mode except on fills). */
+.icon { stroke-width: var(--icon-line, var(--icon-stroke)); }
+.icon:not(.icon-24) { stroke-width: var(--icon-line-sm, var(--icon-stroke-sm)); }
+.icon * { vector-effect: non-scaling-stroke; }
+html.light :is(.text-on-accent, .text-on-danger, .text-white) {
+  --icon-line: var(--icon-stroke);
+  --icon-line-sm: var(--icon-stroke-sm);
 }
 
-@layer utilities {
-  .scrollbar-mac::-webkit-scrollbar {
-    width: 10px;
-    height: 10px;
-  }
-  .scrollbar-mac::-webkit-scrollbar-thumb {
-    background: hsl(var(--muted-foreground) / 0.35);
-    border-radius: 999px;
-    border: 2px solid transparent;
-    background-clip: content-box;
-  }
-  .scrollbar-mac::-webkit-scrollbar-thumb:hover {
-    background: hsl(var(--muted-foreground) / 0.55);
-    background-clip: content-box;
-    border: 2px solid transparent;
-  }
-  .scrollbar-mac::-webkit-scrollbar-track { background: transparent; }
+/* Mono for code: diffs, hashes, paths (design/STYLEGUIDE.md › Differs). */
+.font-mono { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; }
+
+/* Bar edges: a 1px line inside the bar that stops 1px short of each side,
+   so it never stacks on the system's window outline (Nova › Lines and
+   depth). A bar adds the line's 1px to its height. */
+.edge-b, .edge-t {
+  background-image: linear-gradient(var(--color-line), var(--color-line));
+  background-size: calc(100% - 2px) 1px;
+  background-repeat: no-repeat;
+}
+.edge-b { background-position: center bottom; }
+.edge-t { background-position: center top; }
+
+/* Window drag regions: the top bar and page headers move the window;
+   controls inside stay clickable. */
+.app-drag { -webkit-app-region: drag; }
+.app-drag :is(button, a, input, select, textarea, label, [role="button"], [data-no-drag]) {
+  -webkit-app-region: no-drag;
+}
+
+/* Hover overlay (Nova › Hover › Rows): a flat layer over a row under the
+   pointer, inside its edge. It goes while the pointer is on one of the
+   row's buttons, so only the button shows a hover. Instant. */
+.hover-overlay { position: relative; }
+.hover-overlay:not(:disabled):not([aria-disabled="true"]):hover::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--color-hover-overlay);
+  pointer-events: none;
+}
+.hover-overlay:has(button:hover)::after { content: none !important; }
+
+/* Selected row: the inset accent outline (Nova › Colour › Selection ring). */
+.selection-ring { box-shadow: inset 0 0 0 var(--selection-ring) var(--color-accent); }
+
+/* ── Motion: only Nova's list (STYLEGUIDE › Motion) ── */
+
+/* Toasts slide down from under the top bar and fade in (200ms), fade out
+   in place (300ms). Keep exitMs in components/nova/Toast.tsx the same. */
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(calc(-100% - 8px)); }
+  to { opacity: 1; transform: none; }
+}
+.toast-in { animation: toast-in 200ms cubic-bezier(0.2, 0, 0, 1) both; }
+@keyframes toast-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+.toast-out { animation: toast-out 300ms cubic-bezier(0.2, 0, 0, 1) both; }
+
+/* Segmented control: the pill slides 160ms. */
+.segmented-pill-slide {
+  transition: transform 160ms cubic-bezier(0.2, 0, 0, 1), width 160ms cubic-bezier(0.2, 0, 0, 1);
+}
+.segmented-clip-slide { transition: clip-path 160ms cubic-bezier(0.2, 0, 0, 1); }
+
+@media (prefers-reduced-motion: reduce) {
+  .toast-in, .toast-out { animation: none; }
+  .segmented-pill-slide, .segmented-clip-slide { transition: none; }
 }

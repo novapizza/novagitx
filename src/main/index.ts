@@ -8,6 +8,7 @@ import { CHANNELS } from './ipc/channels.js'
 import { GitModule } from './git/GitModule.js'
 import { initAutoUpdater } from './updater.js'
 import { buildAppMenu } from './menu.js'
+import { THEME_CHROME, TOP_BAR_CONTENT_H, applyThemeChrome } from './themeChrome.js'
 
 const { app, BrowserWindow, nativeTheme } = electronMain
 const mainDir = fileURLToPath(new URL('.', import.meta.url))
@@ -53,30 +54,28 @@ function createWindow(): void {
   const isMac = process.platform === 'darwin'
   const isWin = process.platform === 'win32'
 
+  const chrome = THEME_CHROME[nativeTheme.shouldUseDarkColors ? 'dark' : 'light']
   const platformOpts: Electron.BrowserWindowConstructorOptions = isMac
     ? {
-        titleBarStyle: 'hidden',
-        trafficLightPosition: { x: 12, y: 14 },
-        vibrancy: 'under-window',
-        // Let macOS freeze the live blur when the window is inactive instead of
-        // forcing it 'active' — saves GPU/energy for a window left in the
-        // background, with no visible change while it's focused.
-        visualEffectState: 'followWindow',
-        backgroundColor: '#00000000',
+        // Nova › Window chrome: traffic lights at (20, 19), centred in the
+        // top bar's 52px above its edge line. Solid window, no vibrancy.
+        titleBarStyle: 'hiddenInset',
+        trafficLightPosition: { x: 20, y: 19 },
+        backgroundColor: chrome.background,
       }
     : isWin
       ? {
           titleBarStyle: 'hidden',
           titleBarOverlay: {
-            color: '#00000000',
-            symbolColor: '#888888',
-            height: 44,
+            color: chrome.toolbar,
+            symbolColor: chrome.symbol,
+            height: TOP_BAR_CONTENT_H,
           },
-          backgroundColor: '#1e1e1e',
+          backgroundColor: chrome.background,
         }
       : {
           frame: false,
-          backgroundColor: '#1e1e1e',
+          backgroundColor: chrome.background,
         }
 
   // For mac, .icns embedded in the bundle is used; ignored elsewhere.
@@ -159,12 +158,7 @@ if (!gotLock) {
       const dark = nativeTheme.shouldUseDarkColors
       for (const win of BrowserWindow.getAllWindows()) {
         win.webContents.send(CHANNELS.THEME_CHANGED, { shouldUseDarkColors: dark })
-        if (process.platform === 'win32') {
-          win.setTitleBarOverlay?.({
-            color: '#00000000',
-            symbolColor: dark ? '#cccccc' : '#333333',
-          })
-        }
+        applyThemeChrome(win, dark ? 'dark' : 'light')
       }
     })
 

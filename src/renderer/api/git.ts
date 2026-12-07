@@ -122,7 +122,7 @@ declare global {
     }
     theme: {
       getTheme: () => Promise<{ shouldUseDarkColors: boolean; themeSource: 'system' | 'light' | 'dark' }>
-      setThemeSource: (source: 'system' | 'light' | 'dark') => Promise<void>
+      setThemeSource: (source: 'system' | 'light' | 'dark', chrome?: { background: string; toolbar: string; symbol: string }) => Promise<void>
       onThemeChanged: (cb: (dark: boolean) => void) => () => void
     }
     appOS: {

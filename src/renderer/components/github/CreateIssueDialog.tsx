@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react'
-import { CircleDot, Loader2 } from 'lucide-react'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import { useIssueMutations } from '@/hooks/useGitHub'
-import { toast } from '@/hooks/use-toast'
+import { toast } from '@/lib/toast'
+import { ACCENT_BUTTON, BUTTON, TEXT_AREA, TEXT_FIELD } from '@/components/nova/button-classes'
 
 interface Props {
   open: boolean
@@ -24,40 +24,41 @@ export function CreateIssueDialog({ open, onClose, owner, repo }: Props) {
     e.preventDefault()
     if (!owner || !repo || !title.trim()) return
     const issue = await create.mutateAsync({ title: title.trim(), body: body.trim() || undefined })
-    toast({ title: `Issue #${issue.number} created`, description: issue.title })
+    toast(`Issue #${issue.number} created`)
     onClose()
   }
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o && !create.isPending) onClose() }}>
-      <DialogContent className="sm:max-w-[480px]">
+      <DialogContent className="max-w-[min(480px,calc(100vw-32px))]">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2"><CircleDot className="size-4" /> New issue</DialogTitle>
+          <DialogTitle>New issue</DialogTitle>
         </DialogHeader>
-        <form onSubmit={handleSubmit} className="flex flex-col gap-3 pt-1">
-          <input
-            autoFocus
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="Title"
-            className="h-9 rounded-md border border-border bg-background px-3 text-[13px] outline-none focus:ring-1 focus:ring-primary/50"
-          />
-          <textarea
-            value={body}
-            onChange={(e) => setBody(e.target.value)}
-            placeholder="Description (optional)"
-            rows={6}
-            className="rounded-md border border-border bg-background px-3 py-2 text-[12.5px] outline-none focus:ring-1 focus:ring-primary/50 resize-none scrollbar-mac"
-          />
+        <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+          <label className="flex flex-col gap-1.5">
+            <span className="text-xs font-medium text-fg-secondary">Title</span>
+            <input
+              autoFocus
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              className={TEXT_FIELD}
+            />
+          </label>
+          <label className="flex flex-col gap-1.5">
+            <span className="text-xs font-medium text-fg-secondary">Description (optional)</span>
+            <textarea
+              value={body}
+              onChange={(e) => setBody(e.target.value)}
+              rows={6}
+              className={TEXT_AREA}
+            />
+          </label>
           <DialogFooter>
-            <button type="button" onClick={onClose} disabled={create.isPending}
-              className="h-8 px-4 rounded-md text-[12px] text-muted-foreground hover:bg-muted transition-colors disabled:opacity-40">
+            <button type="button" onClick={onClose} disabled={create.isPending} className={BUTTON}>
               Cancel
             </button>
-            <button type="submit" disabled={create.isPending || !title.trim()}
-              className="h-8 px-4 rounded-md bg-primary text-primary-foreground text-[12px] font-medium hover:bg-primary/90 transition-colors disabled:opacity-40 flex items-center gap-1.5">
-              {create.isPending && <Loader2 className="size-3.5 animate-spin" />}
-              Create issue
+            <button type="submit" disabled={create.isPending || !title.trim()} className={ACCENT_BUTTON}>
+              {create.isPending ? 'Creating…' : 'Create issue'}
             </button>
           </DialogFooter>
         </form>

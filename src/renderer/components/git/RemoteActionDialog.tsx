@@ -1,5 +1,4 @@
 import { useState, useEffect } from 'react'
-import { ArrowDownToLine, ArrowUpFromLine } from 'lucide-react'
 import {
   Dialog,
   DialogContent,
@@ -7,6 +6,8 @@ import {
   DialogTitle,
   DialogFooter,
 } from '@/components/ui/dialog'
+import { ACCENT_BUTTON, BUTTON, TEXT_FIELD } from '@/components/nova/button-classes'
+import { Select, Toggle } from '@/components/nova/SettingsRows'
 
 type Action = 'pull' | 'push'
 
@@ -39,7 +40,6 @@ export function RemoteActionDialog({
   if (!action) return null
 
   const isPull = action === 'pull'
-  const Icon = isPull ? ArrowDownToLine : ArrowUpFromLine
   const title = isPull ? 'Pull' : 'Push'
 
   function handleSubmit(e: React.FormEvent) {
@@ -53,62 +53,44 @@ export function RemoteActionDialog({
     <Dialog open={!!action} onOpenChange={(o) => { if (!o) onClose() }}>
       <DialogContent className="sm:max-w-[380px]">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Icon className="size-4" />
-            {title}
-          </DialogTitle>
+          <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
-        <form onSubmit={handleSubmit} className="flex flex-col gap-3 pt-1">
+        <form onSubmit={handleSubmit} className="flex flex-col gap-3">
           <div className="flex flex-col gap-1.5">
-            <label className="text-[12px] text-muted-foreground">Remote</label>
+            <span className="text-xs font-medium text-fg-secondary">Remote</span>
             {remotes.length > 1 ? (
-              <select
+              <Select
                 value={remote}
-                onChange={(e) => setRemote(e.target.value)}
-                className="h-9 rounded-md border border-border bg-background px-3 text-[13px] font-mono outline-none focus:ring-1 focus:ring-primary/50"
-              >
-                {remotes.map((r) => (
-                  <option key={r} value={r}>{r}</option>
-                ))}
-              </select>
+                onChange={setRemote}
+                options={remotes.map((r) => ({ value: r, label: r }))}
+                label="Remote"
+                className="font-mono"
+              />
             ) : (
-              <div className="h-9 flex items-center px-3 rounded-md border border-border bg-muted/40 text-[13px] font-mono text-muted-foreground">
+              <div className="h-8 px-2.5 flex items-center rounded-lg bg-elevated border border-line text-xs font-medium font-mono text-fg-secondary">
                 {remote || 'origin'}
               </div>
             )}
           </div>
-          <div className="flex flex-col gap-1.5">
-            <label className="text-[12px] text-muted-foreground">Branch</label>
+          <label className="flex flex-col gap-1.5">
+            <span className="text-xs font-medium text-fg-secondary">Branch</span>
             <input
               value={branch}
               onChange={(e) => setBranch(e.target.value)}
-              className="h-9 rounded-md border border-border bg-background px-3 text-[13px] font-mono outline-none focus:ring-1 focus:ring-primary/50"
+              className={`${TEXT_FIELD} font-mono`}
             />
-          </div>
+          </label>
           {!isPull && (
-            <label className="flex items-center gap-2 text-[12px] cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={force}
-                onChange={(e) => setForce(e.target.checked)}
-                className="rounded border-border"
-              />
-              <span>Force push <span className="text-muted-foreground">(--force-with-lease)</span></span>
+            <label className="flex items-center justify-between gap-3 text-xs font-medium text-fg-secondary">
+              Force push (--force-with-lease)
+              <Toggle checked={force} onChange={setForce} label="Force push" />
             </label>
           )}
-          <DialogFooter className="pt-1">
-            <button
-              type="button"
-              onClick={onClose}
-              className="h-8 px-4 rounded-md text-[12px] text-muted-foreground hover:bg-muted transition-colors"
-            >
+          <DialogFooter>
+            <button type="button" onClick={onClose} className={BUTTON}>
               Cancel
             </button>
-            <button
-              type="submit"
-              disabled={!branch.trim()}
-              className="h-8 px-4 rounded-md bg-primary text-primary-foreground text-[12px] font-medium hover:bg-primary/90 transition-colors disabled:opacity-40"
-            >
+            <button type="submit" disabled={!branch.trim()} className={ACCENT_BUTTON}>
               {title}
             </button>
           </DialogFooter>

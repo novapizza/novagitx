@@ -1,7 +1,6 @@
 import { useRef, useState, useEffect, useLayoutEffect, memo } from 'react'
 import { flushSync } from 'react-dom'
 import type { GitRevision, GitRef } from '@/types/git'
-import { hashColor, initials } from '@/types/git'
 import { CiStatusBadge } from '@/components/github/CiStatusBadge'
 import {
   ContextMenu,
@@ -13,14 +12,20 @@ import {
   ContextMenuSubTrigger,
   ContextMenuTrigger,
 } from '@/components/ui/context-menu'
-import { GitBranch, Tag, RotateCcw, SkipForward, RefreshCw, Copy, GitCommit } from 'lucide-react'
+import { GitBranch, Tag, Cloud, RotateCcw, SkipForward, RefreshCw, Copy, GitCommit, LoaderCircle } from 'lucide-react'
+import { Icon } from '@/components/nova/Icon'
+import { Avatar } from '@/components/nova/Avatar'
+import { fullDate } from '@/lib/dates'
 
 const ROW_H = 40
 const LANE_W = 16
 const LEFT_PAD = 14
 const OVERSCAN = 10
 
-const laneColor = (lane: number) => `hsl(var(--graph-${(lane % 6) + 1}))`
+// Lanes are content colours (design/STYLEGUIDE.md › Extra colours), read
+// from the roles so they follow the theme.
+const laneColor = (lane: number) => `var(--color-lane-${(lane % 6) + 1})`
+
 
 function relativeTime(unixTime: number): string {
   const s = Math.floor(Date.now() / 1000) - unixTime
@@ -215,38 +220,41 @@ export function CommitGraph({
   }, [scrollTop, totalH, viewportH, commits.length, onReachEnd])
 
   return (
-    <div ref={scrollRef} className="flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-auto scrollbar-mac">
-      {/* Sticky column headers — widths mirror row layout exactly */}
+    <div ref={scrollRef} className="flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-auto bg-content">
+      {/* Sticky column headers, on toolbar like a bar (the rows scroll under
+          it); widths mirror the rows exactly. Meta rank. */}
       <div
-        className="sticky top-0 z-10 bg-window/95 backdrop-blur border-b border-border flex items-center text-[10.5px] uppercase tracking-wider text-muted-foreground select-none"
+        className="sticky top-0 z-10 h-7 bg-toolbar border-b border-line flex items-center text-[10px] font-medium text-fg-secondary"
         style={{ width: totalRowW }}
       >
-        <div className="relative font-semibold px-2 py-2 shrink-0" style={{ width: msgW + graphW }}>
-          Graph &amp; Message
-          {/* Graph/message boundary — drag to resize the graph column */}
+        <div className="relative h-full flex items-center px-2.5 shrink-0" style={{ width: msgW + graphW }}>
+          Message
+          {/* The graph / message boundary: drag to resize the graph column,
+              double-click to reset. */}
           <div
             onMouseDown={(e) => startResize(e, { startW: graphW, min: GRAPH_MIN_W, apply: setUserGraphW })}
             onDoubleClick={() => resetWidth(setUserGraphW, GRAPH_W_KEY)}
-            title="Drag to resize graph · double-click to reset"
+            aria-label="Resize graph column"
             style={{ left: graphW, marginLeft: -3 }}
-            className="absolute top-0 h-full w-1.5 cursor-col-resize hover:bg-primary/50 active:bg-primary/70 transition-colors z-20"
+            className="absolute top-0 h-full w-1.5 cursor-col-resize z-20"
           />
-          {/* Right edge — drag to resize the message column */}
+          {/* The message column's right edge. */}
           <div
             onMouseDown={(e) => startResize(e, { startW: msgW, min: MSG_MIN_W, apply: setUserMsgW })}
             onDoubleClick={() => resetWidth(setUserMsgW, MSG_W_KEY)}
-            title="Drag to resize · double-click to reset"
-            className="absolute top-0 right-0 h-full w-1.5 cursor-col-resize hover:bg-primary/50 active:bg-primary/70 transition-colors z-20"
+            aria-label="Resize message column"
+            className="absolute top-0 right-0 h-full w-1.5 cursor-col-resize z-20"
           />
         </div>
-        <div className="font-semibold px-2 py-2 shrink-0" style={{ width: COL_AUTHOR }}>Author</div>
-        <div className="font-semibold px-2 py-2 shrink-0" style={{ width: COL_DATE }}>Date</div>
-        <div className="font-semibold px-2 py-2 shrink-0" style={{ width: COL_HASH }}>Hash</div>
+        <div className="px-2.5 shrink-0" style={{ width: COL_AUTHOR }}>Author</div>
+        <div className="px-2.5 shrink-0" style={{ width: COL_DATE }}>Date</div>
+        <div className="px-2.5 shrink-0" style={{ width: COL_HASH }}>Hash</div>
       </div>
 
       {/* Fixed-height container establishes exact total scroll height. */}
       {isLoading && commits.length === 0 ? (
-        <div className="flex items-center justify-center py-12 text-muted-foreground text-[13px]">
+        <div className="flex items-center justify-center gap-2 py-12 text-xs font-medium text-fg-secondary">
+          <Icon icon={LoaderCircle} size={16} className="animate-spin" />
           Loading commits…
         </div>
       ) : (
@@ -275,9 +283,10 @@ export function CommitGraph({
           </div>
           {isFetchingMore && (
             <div
-              className="absolute left-0 flex items-center text-[11px] text-muted-foreground"
+              className="absolute left-0 flex items-center gap-2 text-xs font-medium text-fg-secondary"
               style={{ top: totalH, height: ROW_H, paddingLeft: LEFT_PAD }}
             >
+              <Icon icon={LoaderCircle} size={16} className="animate-spin" />
               Loading more…
             </div>
           )}
@@ -328,7 +337,8 @@ const CommitRow = memo(function CommitRow({
         <div
           onClick={() => onSelect(c)}
           style={{ height: ROW_H }}
-          className={`flex items-center cursor-pointer transition-colors border-b border-border/30 ${isSel ? 'bg-primary/10' : 'hover:bg-muted/60'}`}
+          className={`hover-overlay flex items-center border-b border-line-subtle ${isSel ? 'selection-ring' : ''}`}
+          aria-selected={isSel}
         >
           <div className="flex items-center overflow-hidden shrink-0" style={{ width: graphW + msgW }}>
             <GraphCell commit={c} next={next} graphW={graphW} />
@@ -336,58 +346,35 @@ const CommitRow = memo(function CommitRow({
             {ciEnabled && (
               <CiStatusBadge owner={ghOwner ?? null} repo={ghRepo ?? null} sha={c.objectId} enabled={!!ciEnabled} />
             )}
-            <span className="truncate text-[12px] text-foreground/90 pr-2">{c.subject}</span>
+            <span className="truncate text-[11px] font-medium text-fg pr-2.5">{c.subject}</span>
           </div>
-          <div className="shrink-0 px-2" style={{ width: COL_AUTHOR }}>
+          <div className="shrink-0 px-2.5" style={{ width: COL_AUTHOR }}>
             <Author author={c.author} />
           </div>
-          <div className="shrink-0 px-2 text-muted-foreground font-mono text-[11px]" style={{ width: COL_DATE }}>
-            {relativeTime(c.authorUnixTime)}
+          <div className="shrink-0 px-2.5 text-[11px] font-medium text-fg-tertiary tabular-nums" style={{ width: COL_DATE }}>
+            <span data-tip={fullDate(c.authorUnixTime)}>{relativeTime(c.authorUnixTime)}</span>
           </div>
-          <div className="shrink-0 px-2 text-muted-foreground/80 font-mono text-[11px]" style={{ width: COL_HASH }}>
+          <div className="shrink-0 px-2.5 text-[11px] font-mono text-fg-tertiary" style={{ width: COL_HASH }}>
             {c.objectId.slice(0, 8)}
           </div>
         </div>
       </ContextMenuTrigger>
-      <ContextMenuContent className="w-52">
-        <ContextMenuItem onClick={() => navigator.clipboard.writeText(c.objectId)}>
-          <Copy className="size-3.5 mr-2" />
-          Copy hash
-        </ContextMenuItem>
+      <ContextMenuContent className="w-56">
+        <ContextMenuItem icon={Copy} onClick={() => navigator.clipboard.writeText(c.objectId)}>Copy hash</ContextMenuItem>
         <ContextMenuSeparator />
-        <ContextMenuItem onClick={() => onCheckoutRevision?.(c.objectId)}>
-          <GitCommit className="size-3.5 mr-2" />
-          Checkout (detach HEAD)
-        </ContextMenuItem>
+        <ContextMenuItem icon={GitCommit} onClick={() => onCheckoutRevision?.(c.objectId)}>Check out (detached HEAD)</ContextMenuItem>
         <ContextMenuSeparator />
-        <ContextMenuItem onClick={() => onCreateBranchFrom?.(c.objectId)}>
-          <GitBranch className="size-3.5 mr-2" />
-          New branch from here
-        </ContextMenuItem>
-        <ContextMenuItem onClick={() => onCreateTagAt?.(c.objectId)}>
-          <Tag className="size-3.5 mr-2" />
-          Create tag here
-        </ContextMenuItem>
+        <ContextMenuItem icon={GitBranch} onClick={() => onCreateBranchFrom?.(c.objectId)}>New branch from here…</ContextMenuItem>
+        <ContextMenuItem icon={Tag} onClick={() => onCreateTagAt?.(c.objectId)}>Create tag here…</ContextMenuItem>
         <ContextMenuSeparator />
-        <ContextMenuItem onClick={() => onCherryPick?.(c.objectId)}>
-          <SkipForward className="size-3.5 mr-2" />
-          Cherry-pick
-        </ContextMenuItem>
-        <ContextMenuItem onClick={() => onRevert?.(c.objectId)}>
-          <RotateCcw className="size-3.5 mr-2" />
-          Revert commit
-        </ContextMenuItem>
+        <ContextMenuItem icon={SkipForward} onClick={() => onCherryPick?.(c.objectId)}>Cherry-pick</ContextMenuItem>
+        <ContextMenuItem icon={RotateCcw} onClick={() => onRevert?.(c.objectId)}>Revert commit</ContextMenuItem>
         <ContextMenuSub>
-          <ContextMenuSubTrigger>
-            <RefreshCw className="size-3.5 mr-2" />
-            Reset to here
-          </ContextMenuSubTrigger>
-          <ContextMenuSubContent>
-            <ContextMenuItem onClick={() => onResetTo?.(c.objectId, 'soft')}>Soft — keep staged</ContextMenuItem>
-            <ContextMenuItem onClick={() => onResetTo?.(c.objectId, 'mixed')}>Mixed — keep unstaged</ContextMenuItem>
-            <ContextMenuItem onClick={() => onResetTo?.(c.objectId, 'hard')} className="text-destructive focus:text-destructive">
-              Hard — discard all changes
-            </ContextMenuItem>
+          <ContextMenuSubTrigger icon={RefreshCw}>Reset to here</ContextMenuSubTrigger>
+          <ContextMenuSubContent className="w-60">
+            <ContextMenuItem onClick={() => onResetTo?.(c.objectId, 'soft')}>Soft (keep staged)</ContextMenuItem>
+            <ContextMenuItem onClick={() => onResetTo?.(c.objectId, 'mixed')}>Mixed (keep unstaged)</ContextMenuItem>
+            <ContextMenuItem danger onClick={() => onResetTo?.(c.objectId, 'hard')}>Hard (discard all changes)</ContextMenuItem>
           </ContextMenuSubContent>
         </ContextMenuSub>
       </ContextMenuContent>
@@ -395,28 +382,26 @@ const CommitRow = memo(function CommitRow({
   )
 })
 
-const REF_STYLES: Record<string, string> = {
-  isHead:  'bg-graph-2/15 text-[hsl(var(--graph-2))] border-graph-2/40',
-  head:    'bg-primary/15 text-primary border-primary/40',
-  remote:  'bg-graph-3/15 text-[hsl(var(--graph-3))] border-graph-3/40',
-  tag:     'bg-graph-4/15 text-[hsl(var(--graph-4))] border-graph-4/40',
-}
+/** A ref on its commit row: a grey pill (Nova › Badges and tags, the
+ *  list-row tag pill) with a 14px icon for its kind; the checked-out branch's
+ *  pill in the accent (design/STYLEGUIDE.md › Extra colours). */
+const REF_ICONS = { head: GitBranch, remote: Cloud, tag: Tag }
 
 const Refs = memo(function Refs({ refs }: { refs: GitRef[] | undefined }) {
   if (!refs?.length) return null
   return (
     <div className="flex items-center gap-1 mr-2 shrink-0">
-      {refs.map((r) => {
-        const styleKey = r.isHead ? 'isHead' : r.type
-        return (
-          <span
-            key={r.completeName}
-            className={`inline-flex items-center px-1.5 py-px rounded-[5px] border text-[10.5px] font-medium font-mono ${REF_STYLES[styleKey] ?? REF_STYLES.tag}`}
-          >
-            {r.name}
-          </span>
-        )
-      })}
+      {refs.map((r) => (
+        <span
+          key={r.completeName}
+          className={`inline-flex items-center gap-1 h-5 pl-1 pr-1.5 rounded-full text-[10px] font-medium ${
+            r.isHead ? 'bg-accent text-on-accent' : 'bg-elevated ring-1 ring-inset ring-line text-fg-secondary'
+          }`}
+        >
+          <Icon icon={REF_ICONS[r.type as keyof typeof REF_ICONS] ?? Tag} size={14} />
+          {r.name}
+        </span>
+      ))}
     </div>
   )
 })
@@ -424,13 +409,8 @@ const Refs = memo(function Refs({ refs }: { refs: GitRef[] | undefined }) {
 const Author = memo(function Author({ author }: { author: string }) {
   return (
     <div className="flex items-center gap-2 min-w-0">
-      <span
-        className="size-5 shrink-0 rounded-full flex items-center justify-center text-[9.5px] font-bold text-white"
-        style={{ background: hashColor(author) }}
-      >
-        {initials(author)}
-      </span>
-      <span className="truncate text-[11.5px] text-foreground/85">{author}</span>
+      <Avatar name={author} size={20} />
+      <span className="truncate text-[11px] font-medium text-fg-secondary">{author}</span>
     </div>
   )
 })
@@ -448,9 +428,9 @@ const GraphCell = memo(function GraphCell({ commit, next, graphW }: { commit: Gi
         const goesDown = nextLanes?.has(lane) ?? false
         return (
           <g key={lane}>
-            <line x1={x} y1={0} x2={x} y2={cy} stroke={laneColor(lane)} strokeWidth={1.75} opacity={0.85} />
+            <line x1={x} y1={0} x2={x} y2={cy} stroke={laneColor(lane)} strokeWidth={1.75} />
             {goesDown && (
-              <line x1={x} y1={cy} x2={x} y2={ROW_H} stroke={laneColor(lane)} strokeWidth={1.75} opacity={0.85} />
+              <line x1={x} y1={cy} x2={x} y2={ROW_H} stroke={laneColor(lane)} strokeWidth={1.75} />
             )}
           </g>
         )
@@ -467,11 +447,10 @@ const GraphCell = memo(function GraphCell({ commit, next, graphW }: { commit: Gi
                 stroke={laneColor(l)}
                 strokeWidth={1.75}
                 fill="none"
-                opacity={0.85}
               />
             )
           })}
-      <circle cx={dotX} cy={cy} r={4.5} fill={laneColor(commit.branchLane)} stroke="hsl(var(--window))" strokeWidth={2} />
+      <circle cx={dotX} cy={cy} r={4.5} fill={laneColor(commit.branchLane)} stroke="var(--color-content)" strokeWidth={2} />
     </svg>
   )
 })

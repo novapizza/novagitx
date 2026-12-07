@@ -1,7 +1,9 @@
 import { useState } from 'react'
-import { Link } from 'lucide-react'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import { useBranchExtras } from '@/hooks/useRepo'
+import { ACCENT_BUTTON, BUTTON } from '@/components/nova/button-classes'
+import { Select } from '@/components/nova/SettingsRows'
+import { MessageBox } from '@/components/nova/Feedback'
 
 interface Props {
   open: boolean
@@ -32,35 +34,32 @@ export function SetUpstreamDialog({ open, onOpenChange, repoPath, branch, remote
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[400px]">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Link className="size-4" />
-            Set Upstream for <span className="font-mono text-primary">{branch}</span>
+          <DialogTitle>
+            Set upstream for <span className="font-mono">{branch}</span>
           </DialogTitle>
         </DialogHeader>
-        <div className="flex flex-col gap-3 pt-1">
-          <div className="flex flex-col gap-1.5">
-            <label className="text-[12px] text-muted-foreground">Tracking branch</label>
-            <select
-              value={upstream}
-              onChange={(e) => setUpstream(e.target.value)}
-              className="h-9 rounded-md border border-border bg-background px-3 text-[13px] font-mono outline-none focus:ring-1 focus:ring-primary/50"
-            >
-              <option value="">— select upstream —</option>
-              {options.map((o) => <option key={o} value={o}>{o}</option>)}
-            </select>
-          </div>
-          {error && <p className="text-[12px] text-destructive">{error}</p>}
+        <div className="flex flex-col gap-1.5">
+          <span className="text-xs font-medium text-fg-secondary">Tracking branch</span>
+          <Select
+            value={upstream}
+            onChange={setUpstream}
+            options={options.map((o) => ({ value: o, label: o }))}
+            label="Tracking branch"
+            placeholder="Pick a branch"
+            className="font-mono"
+          />
         </div>
-        <DialogFooter className="pt-1">
-          <button type="button" onClick={() => onOpenChange(false)} className="h-8 px-4 rounded-md text-[12px] text-muted-foreground hover:bg-muted transition-colors">
+        {error && <MessageBox kind="error" title="Couldn't set upstream" detail={error} />}
+        <DialogFooter>
+          <button type="button" onClick={() => onOpenChange(false)} className={BUTTON}>
             Cancel
           </button>
           <button
             onClick={handleConfirm}
             disabled={!upstream || setUpstreamMutation.isPending}
-            className="h-8 px-4 rounded-md bg-primary text-primary-foreground text-[12px] font-medium hover:bg-primary/90 disabled:opacity-40"
+            className={ACCENT_BUTTON}
           >
-            {setUpstreamMutation.isPending ? 'Setting…' : 'Set Upstream'}
+            {setUpstreamMutation.isPending ? 'Setting…' : 'Set upstream'}
           </button>
         </DialogFooter>
       </DialogContent>

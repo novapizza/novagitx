@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
-import { GitBranch } from 'lucide-react'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
+import { ACCENT_BUTTON, BUTTON, TEXT_FIELD } from '@/components/nova/button-classes'
 
 interface RenameBranchDialogProps {
   open: boolean
@@ -25,27 +25,24 @@ export function RenameBranchDialog({ open, currentName, onConfirm, onClose }: Re
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose() }}>
       <DialogContent className="sm:max-w-[360px]">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <GitBranch className="size-4" />
-            Rename branch
-          </DialogTitle>
+          <DialogTitle>Rename branch</DialogTitle>
         </DialogHeader>
-        <form onSubmit={handleSubmit} className="flex flex-col gap-3 pt-1">
-          <div className="flex flex-col gap-1.5">
-            <label className="text-[12px] text-muted-foreground">New name</label>
+        <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+          <label className="flex flex-col gap-1.5">
+            <span className="text-xs font-medium text-fg-secondary">New name</span>
             <input
               autoFocus
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="h-9 rounded-md border border-border bg-background px-3 text-[13px] font-mono outline-none focus:ring-1 focus:ring-primary/50"
+              className={`${TEXT_FIELD} font-mono`}
             />
-          </div>
+          </label>
           <DialogFooter>
-            <button type="button" onClick={onClose} className="h-8 px-4 rounded-md text-[12px] text-muted-foreground hover:bg-muted transition-colors">Cancel</button>
+            <button type="button" onClick={onClose} className={BUTTON}>Cancel</button>
             <button
               type="submit"
               disabled={!name.trim() || name.trim() === currentName}
-              className="h-8 px-4 rounded-md bg-primary text-primary-foreground text-[12px] font-medium hover:bg-primary/90 transition-colors disabled:opacity-40"
+              className={ACCENT_BUTTON}
             >
               Rename
             </button>

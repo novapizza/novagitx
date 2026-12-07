@@ -1,6 +1,10 @@
 import { resolve } from 'path'
 import { defineConfig, externalizeDepsPlugin } from 'electron-vite'
 import react from '@vitejs/plugin-react-swc'
+import { readFileSync } from 'fs'
+
+// The app's version for Settings › About (renderer: __APP_VERSION__).
+const appVersion = JSON.parse(readFileSync(resolve('package.json'), 'utf8')).version as string
 
 export default defineConfig({
   main: {
@@ -34,6 +38,7 @@ export default defineConfig({
   },
   renderer: {
     plugins: [react()],
+    define: { __APP_VERSION__: JSON.stringify(appVersion) },
     resolve: {
       alias: {
         '@': resolve('src/renderer')

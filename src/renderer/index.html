@@ -5,6 +5,26 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" type="image/png" href="/logo.png" />
     <title>NovaGitX</title>
+    <script>
+      // The saved theme before the first paint, so a light window never
+      // flashes dark (Nova › Custom themes › No flash). First launch takes
+      // the system's appearance; useTheme saves it from then on.
+      (function () {
+        var saved = localStorage.getItem('novagitx-theme')
+        var light = saved === 'light' || ((saved === null || saved === 'system') && !matchMedia('(prefers-color-scheme: dark)').matches)
+        if (light) document.documentElement.classList.add('light')
+        else document.documentElement.classList.add('dark')
+        // The custom theme's roles (Settings › Appearance), worked out when
+        // they were picked (lib/themePicks.ts).
+        var css = localStorage.getItem('novagitx-theme-css')
+        if (css) {
+          var style = document.createElement('style')
+          style.id = 'novagitx-theme'
+          style.textContent = css
+          document.head.appendChild(style)
+        }
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>

@@ -1,7 +1,10 @@
 import { useState } from 'react'
-import { Bug, Check, X, SkipForward, RotateCcw } from 'lucide-react'
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
+import { Check, X, SkipForward, RotateCcw } from 'lucide-react'
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog'
 import { useBisectStatus, useBisectMutations } from '@/hooks/useRepo'
+import { Icon } from '@/components/nova/Icon'
+import { ACCENT_BUTTON, BUTTON, TEXT_FIELD } from '@/components/nova/button-classes'
+import { MessageBox } from '@/components/nova/Feedback'
 
 interface Props {
   open: boolean
@@ -29,82 +32,82 @@ export function BisectDialog({ open, onOpenChange, repoPath }: Props) {
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[640px]">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2"><Bug className="size-4" />Bisect</DialogTitle>
+          <DialogTitle>Bisect</DialogTitle>
+          {!active && (
+            <DialogDescription>
+              Binary-search the history to find the commit that introduced a bug. Give a known bad and a known good
+              revision, or leave them blank and mark revisions after you start.
+            </DialogDescription>
+          )}
         </DialogHeader>
 
-        <div className="flex flex-col gap-3 pt-1">
-          {!active && (
-            <div className="border border-border rounded-md p-3 flex flex-col gap-2">
-              <p className="text-[12px] text-muted-foreground">
-                Binary-search history to find the commit that introduced a bug. Mark a known-bad
-                and known-good revision (leave blank to mark interactively after start).
-              </p>
-              <input value={bad} onChange={(e) => setBad(e.target.value)} placeholder="Bad ref (e.g. HEAD) — optional"
-                className="h-7 bg-background/40 rounded px-2 text-[12px] outline-none border border-border/60 font-mono" />
-              <input value={good} onChange={(e) => setGood(e.target.value)} placeholder="Good ref (e.g. v1.0) — optional"
-                className="h-7 bg-background/40 rounded px-2 text-[12px] outline-none border border-border/60 font-mono" />
-              <div className="flex justify-end">
-                <button
-                  onClick={() => run(() => start.mutateAsync({ bad: bad.trim() || undefined, good: good.trim() || undefined }))}
-                  disabled={busy}
-                  className="h-8 px-3 rounded-md bg-primary text-primary-foreground text-[12px] disabled:opacity-40"
-                >{start.isPending ? 'Starting…' : 'Start bisect'}</button>
-              </div>
+        {!active && (
+          <div className="flex flex-col gap-3">
+            <input value={bad} onChange={(e) => setBad(e.target.value)} placeholder="Bad ref (optional, e.g. HEAD)" aria-label="Bad ref"
+              className={`${TEXT_FIELD} font-mono`} />
+            <input value={good} onChange={(e) => setGood(e.target.value)} placeholder="Good ref (optional, e.g. v1.0)" aria-label="Good ref"
+              className={`${TEXT_FIELD} font-mono`} />
+          </div>
+        )}
+
+        {active && found && (
+          <MessageBox
+            kind="info"
+            title="Found the first bad commit"
+            detail={<><span className="font-mono text-fg break-all">{found}</span><br />Reset bisect to leave bisect mode and go back to your branch.</>}
+          />
+        )}
+
+        {active && !found && (
+          <div className="flex flex-col gap-3">
+            <div className="rounded-lg bg-toolbar border border-line px-3 py-2">
+              {status?.currentRev && (
+                <p className="text-[11px] font-medium font-mono text-fg">{status.currentRev.slice(0, 8)}</p>
+              )}
+              <p className="text-[11px] font-medium text-fg-secondary truncate">{status?.currentSubject ?? 'Testing this revision…'}</p>
+              {status?.remainingSteps != null && (
+                <p className="mt-0.5 text-[10px] font-medium text-fg-secondary tabular-nums">
+                  About {status.remainingSteps} step{status.remainingSteps === 1 ? '' : 's'} left
+                </p>
+              )}
             </div>
-          )}
-
-          {active && found && (
-            <div className="border border-destructive/60 rounded-md p-3 flex flex-col gap-1 bg-destructive/5">
-              <p className="text-[12px] font-medium text-destructive">First bad commit found</p>
-              <p className="text-[12px] font-mono break-all">{found}</p>
-              <p className="text-[11.5px] text-muted-foreground">Reset to leave bisect mode and return to your branch.</p>
+            <p className="text-xs text-fg-secondary">Test the checked-out revision, then mark it.</p>
+            <div className="flex gap-3">
+              <button onClick={() => run(() => mark.mutateAsync({ term: 'good' }))} disabled={busy} className={BUTTON}>
+                <Icon icon={Check} size={16} />Good
+              </button>
+              <button onClick={() => run(() => mark.mutateAsync({ term: 'bad' }))} disabled={busy} className={BUTTON}>
+                <Icon icon={X} size={16} />Bad
+              </button>
+              <button onClick={() => run(() => skip.mutateAsync(undefined))} disabled={busy} className={BUTTON}>
+                <Icon icon={SkipForward} size={16} />Skip
+              </button>
             </div>
-          )}
+          </div>
+        )}
 
-          {active && !found && (
-            <div className="border border-border rounded-md p-3 flex flex-col gap-2">
-              <div>
-                <div className="text-[12px] font-mono break-all">{status?.currentRev?.slice(0, 12) ?? '—'}</div>
-                <div className="text-[11.5px] text-muted-foreground truncate">{status?.currentSubject ?? 'Testing this revision…'}</div>
-                {status?.remainingSteps != null && (
-                  <div className="text-[11px] text-muted-foreground mt-0.5">≈ {status.remainingSteps} step{status.remainingSteps === 1 ? '' : 's'} remaining</div>
-                )}
-              </div>
-              <p className="text-[11.5px] text-muted-foreground">Test the checked-out revision, then mark it:</p>
-              <div className="flex gap-2">
-                <button onClick={() => run(() => mark.mutateAsync({ term: 'good' }))} disabled={busy}
-                  className="h-8 px-3 rounded-md border border-border text-[12px] hover:bg-muted disabled:opacity-40 flex items-center gap-1.5 text-graph-2">
-                  <Check className="size-3.5" />Good
-                </button>
-                <button onClick={() => run(() => mark.mutateAsync({ term: 'bad' }))} disabled={busy}
-                  className="h-8 px-3 rounded-md border border-border text-[12px] hover:bg-muted disabled:opacity-40 flex items-center gap-1.5 text-destructive">
-                  <X className="size-3.5" />Bad
-                </button>
-                <button onClick={() => run(() => skip.mutateAsync(undefined))} disabled={busy}
-                  className="h-8 px-3 rounded-md border border-border text-[12px] hover:bg-muted disabled:opacity-40 flex items-center gap-1.5">
-                  <SkipForward className="size-3.5" />Skip
-                </button>
-              </div>
-            </div>
-          )}
+        {active && status?.log && (
+          <pre className="rounded-lg bg-content border border-line p-2.5 text-[11px] leading-4 font-mono text-fg-secondary whitespace-pre-wrap select-text max-h-[200px] overflow-y-auto scrollbar-mac">
+            {status.log.trim()}
+          </pre>
+        )}
 
-          {active && status?.log && (
-            <pre className="text-[11px] font-mono whitespace-pre-wrap bg-muted/40 border border-border rounded p-2 max-h-[200px] overflow-y-auto scrollbar-mac">
-              {status.log.trim()}
-            </pre>
-          )}
-
-          {error && <p className="text-[11.5px] text-destructive">{error}</p>}
-        </div>
+        {error && <MessageBox kind="error" title="Couldn't run git bisect" detail={error} />}
 
         <DialogFooter>
           {active && (
-            <button onClick={() => run(() => reset.mutateAsync())} disabled={busy}
-              className="h-8 px-4 rounded-md border border-border text-[12px] hover:bg-muted disabled:opacity-40 flex items-center gap-1.5">
-              <RotateCcw className="size-3.5" />Reset bisect
+            <button onClick={() => run(() => reset.mutateAsync())} disabled={busy} className={BUTTON}>
+              <Icon icon={RotateCcw} size={16} />{reset.isPending ? 'Resetting…' : 'Reset bisect'}
             </button>
           )}
-          <button onClick={() => onOpenChange(false)} className="h-8 px-4 rounded-md text-[12px] text-muted-foreground hover:bg-muted">Close</button>
+          <button onClick={() => onOpenChange(false)} className={BUTTON}>Close</button>
+          {!active && (
+            <button
+              onClick={() => run(() => start.mutateAsync({ bad: bad.trim() || undefined, good: good.trim() || undefined }))}
+              disabled={busy}
+              className={ACCENT_BUTTON}
+            >{start.isPending ? 'Starting…' : 'Start bisect'}</button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

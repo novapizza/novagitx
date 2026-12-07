@@ -1,7 +1,11 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { GitMerge, Check, AlertTriangle, ChevronLeft, ChevronRight } from 'lucide-react'
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
+import { useEffect, useMemo, useState } from 'react'
+import { CircleCheck, CircleAlert, FileCheck } from 'lucide-react'
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog'
 import { useConflictFile, useResolveConflictManual } from '@/hooks/useRepo'
+import { Icon } from '@/components/nova/Icon'
+import { MessageBox, Wait, EmptyState } from '@/components/nova/Feedback'
+import { ACCENT_BUTTON, BUTTON, TEXT_AREA } from '@/components/nova/button-classes'
+import { cleanError } from '@/lib/toast'
 
 interface Props {
   open: boolean
@@ -107,30 +111,27 @@ export function MergeEditor({ open, onOpenChange, repoPath, filePath }: Props) {
       await resolve.mutateAsync({ filePath, content: buildResult() })
       onOpenChange(false)
     } catch (e: any) {
-      setError(e?.message ?? 'Failed to save resolution')
+      setError(cleanError(e) ?? 'Git gave no reason')
     }
   }
 
+  // Nova's dialog, as wide as the code needs: the file's text with each
+  // conflict as a block (its two sides, the pick, the result).
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[920px] max-h-[88vh] flex flex-col gap-0 p-0 overflow-hidden">
-        <DialogHeader className="px-5 pt-5 pb-3 border-b border-border">
-          <DialogTitle className="flex items-center gap-2">
-            <GitMerge className="size-4" />
-            Resolve conflicts
-            {filePath && <span className="font-mono text-[12px] text-muted-foreground truncate">{filePath}</span>}
-          </DialogTitle>
+      <DialogContent className="sm:max-w-[920px] max-h-[88vh]">
+        <DialogHeader>
+          <DialogTitle>Resolve conflicts</DialogTitle>
+          {filePath && <DialogDescription className="font-mono font-medium text-fg truncate">{filePath}</DialogDescription>}
         </DialogHeader>
 
-        <div className="flex-1 overflow-y-auto scrollbar-mac">
+        <div className="flex-1 min-h-0 overflow-y-auto rounded-lg border border-line bg-content">
           {isLoading ? (
-            <div className="p-8 text-center text-[12.5px] text-muted-foreground">Loading…</div>
+            <Wait label="Loading file…" />
           ) : conflictCount === 0 ? (
-            <div className="p-8 text-center text-[12.5px] text-muted-foreground">
-              No conflict markers found in this file.
-            </div>
+            <EmptyState icon={FileCheck} label="No conflict markers in this file" />
           ) : (
-            <div className="font-mono text-[11.5px] leading-[1.55]">
+            <div className="font-mono text-[11px] leading-4 select-text">
               {blocks.map((b, idx) =>
                 b.kind === 'context' ? (
                   <ContextBlock key={idx} lines={b.lines} />
@@ -147,31 +148,21 @@ export function MergeEditor({ open, onOpenChange, repoPath, filePath }: Props) {
           )}
         </div>
 
-        <DialogFooter className="px-5 py-3 border-t border-border flex items-center sm:justify-between">
-          <div className="flex items-center gap-2 text-[12px] mr-auto">
-            {error ? (
-              <span className="flex items-center gap-1 text-destructive">
-                <AlertTriangle className="size-3.5" /> {error}
-              </span>
-            ) : conflictCount > 0 ? (
-              <span className={allResolved ? 'text-[hsl(var(--graph-2))]' : 'text-muted-foreground'}>
-                {resolvedCount} / {conflictCount} resolved
-              </span>
-            ) : null}
-          </div>
-          <button
-            type="button"
-            onClick={() => onOpenChange(false)}
-            className="h-8 px-4 rounded-md text-[12px] text-muted-foreground hover:bg-muted transition-colors"
-          >
-            Cancel
-          </button>
+        {error && <MessageBox kind="error" title="Couldn't save resolution" detail={error} />}
+
+        <DialogFooter>
+          {conflictCount > 0 && (
+            <span className={`mr-auto text-[10px] font-medium tabular-nums ${allResolved ? 'text-success-text' : 'text-fg-secondary'}`}>
+              {resolvedCount} of {conflictCount} resolved
+            </span>
+          )}
+          <button type="button" onClick={() => onOpenChange(false)} className={BUTTON}>Cancel</button>
           <button
             onClick={handleSave}
             disabled={!allResolved || conflictCount === 0 || resolve.isPending}
-            className="h-8 px-4 rounded-md bg-primary text-primary-foreground text-[12px] font-medium hover:bg-primary/90 disabled:opacity-40"
+            className={ACCENT_BUTTON}
           >
-            {resolve.isPending ? 'Saving…' : 'Mark resolved & stage'}
+            {resolve.isPending ? 'Saving…' : 'Save and stage'}
           </button>
         </DialogFooter>
       </DialogContent>
@@ -183,11 +174,7 @@ function ContextBlock({ lines }: { lines: string[] }) {
   // Trailing empty element from split() shouldn't render an extra blank row.
   const display = lines.length > 1 && lines[lines.length - 1] === '' ? lines.slice(0, -1) : lines
   if (display.length === 0) return null
-  return (
-    <div className="px-3 py-1 text-foreground/70 whitespace-pre-wrap break-words border-l-2 border-transparent">
-      {display.join('\n')}
-    </div>
-  )
+  return <div className="px-3 py-1 text-fg-secondary whitespace-pre-wrap break-words">{display.join('\n')}</div>
 }
 
 function ConflictBlock({
@@ -203,55 +190,47 @@ function ConflictBlock({
   const ours = block.oursLines
   const theirs = block.theirsLines
 
-  const actions: { label: string; lines: string[]; icon?: ReactNode }[] = [
-    { label: `Ours (${block.oursLabel})`, lines: ours, icon: <ChevronLeft className="size-3" /> },
-    { label: `Theirs (${block.theirsLabel})`, lines: theirs, icon: <ChevronRight className="size-3" /> },
+  const actions: { label: string; lines: string[] }[] = [
+    { label: `Ours (${block.oursLabel})`, lines: ours },
+    { label: `Theirs (${block.theirsLabel})`, lines: theirs },
     { label: 'Both', lines: [...ours, ...theirs] },
-    { label: 'Both (reversed)', lines: [...theirs, ...ours] },
+    { label: 'Both, theirs first', lines: [...theirs, ...ours] },
   ]
 
   return (
-    <div className={`my-1.5 border-y ${resolved ? 'border-[hsl(var(--graph-2))]/30' : 'border-destructive/30'}`}>
-      <div className="flex items-center gap-2 px-3 py-1 bg-muted/50 font-sans text-[11px]">
-        {resolved ? (
-          <Check className="size-3.5 text-[hsl(var(--graph-2))]" />
-        ) : (
-          <AlertTriangle className="size-3.5 text-destructive" />
-        )}
-        <span className="text-muted-foreground">{resolved ? 'Resolved' : 'Conflict'}</span>
-        <div className="ml-auto flex items-center gap-1">
+    <div className="my-1.5 border-y border-line">
+      <div className="px-3 py-2 flex items-center gap-3 bg-toolbar font-sans">
+        <Icon icon={resolved ? CircleCheck : CircleAlert} size={14} className={resolved ? 'text-success-text' : 'text-danger-text'} />
+        <span className="text-xs font-medium text-fg-secondary">{resolved ? 'Resolved' : 'Conflict'}</span>
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-3">
           {actions.map((a) => (
-            <button
-              key={a.label}
-              onClick={() => onChoose(a.lines)}
-              className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-background border border-border text-[10.5px] hover:bg-muted transition-colors"
-            >
-              {a.icon}
+            <button key={a.label} onClick={() => onChoose(a.lines)} className={BUTTON}>
               {a.label}
             </button>
           ))}
         </div>
       </div>
 
-      {/* Side-by-side ours / theirs preview */}
-      <div className="grid grid-cols-2 divide-x divide-border">
-        <pre className="px-3 py-1.5 whitespace-pre-wrap break-words bg-diff-del/40 text-diff-del-fg overflow-x-auto">
+      {/* The two sides next to each other: ours in the removed colour,
+          theirs in the added one. */}
+      <div className="grid grid-cols-2 divide-x divide-line">
+        <pre className="px-3 py-1.5 whitespace-pre-wrap break-words bg-diff-del text-diff-del-text overflow-x-auto">
           {ours.join('\n') || ' '}
         </pre>
-        <pre className="px-3 py-1.5 whitespace-pre-wrap break-words bg-diff-add/40 text-diff-add-fg overflow-x-auto">
+        <pre className="px-3 py-1.5 whitespace-pre-wrap break-words bg-diff-add text-diff-add-text overflow-x-auto">
           {theirs.join('\n') || ' '}
         </pre>
       </div>
 
-      {/* Editable resolution */}
-      <div className="px-3 py-2 bg-background/60 font-sans">
-        <label className="text-[10.5px] text-muted-foreground">Resolution</label>
+      <div className="px-3 py-2 bg-toolbar font-sans flex flex-col gap-1.5">
+        <label className="text-xs font-medium text-fg-secondary">Result</label>
         <textarea
           value={resolution?.join('\n') ?? ''}
           onChange={(e) => onChoose(e.target.value.split('\n'))}
-          placeholder="Pick a side above, or type the merged result…"
+          placeholder="Pick a side above, or type the merged result"
           spellCheck={false}
-          className="mt-1 w-full min-h-[2.5rem] rounded border border-border bg-background px-2 py-1 font-mono text-[11.5px] leading-[1.5] outline-none focus:ring-1 focus:ring-primary/50 resize-y"
+          aria-label="Result"
+          className={`${TEXT_AREA} w-full min-h-[2.5rem] font-mono leading-4 resize-y`}
           rows={Math.min(8, Math.max(2, (resolution?.length ?? 1)))}
         />
       </div>

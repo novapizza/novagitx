@@ -1,8 +1,11 @@
 import { useState } from 'react'
-import { GitBranch, FolderOpen, Plus, Trash2, Lock } from 'lucide-react'
+import { FolderOpen, Plus, Trash2, Lock } from 'lucide-react'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import { useWorktrees, useWorktreeMutations } from '@/hooks/useRepo'
 import { gitApi } from '@/api/git'
+import { Icon } from '@/components/nova/Icon'
+import { ACCENT_BUTTON, BUTTON, BARE_DANGER_ICON_BUTTON, TEXT_FIELD } from '@/components/nova/button-classes'
+import { EmptyState, MessageBox, Wait } from '@/components/nova/Feedback'
 
 interface Props {
   open: boolean
@@ -11,7 +14,7 @@ interface Props {
 }
 
 export function WorktreesDialog({ open, onOpenChange, repoPath }: Props) {
-  const { data: trees = [] } = useWorktrees(repoPath)
+  const { data: trees = [], isLoading } = useWorktrees(repoPath)
   const { add, remove, prune } = useWorktreeMutations(repoPath)
   const [adding, setAdding] = useState(false)
   const [path, setPath] = useState('')
@@ -36,73 +39,86 @@ export function WorktreesDialog({ open, onOpenChange, repoPath }: Props) {
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[640px]">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2"><GitBranch className="size-4" />Worktrees</DialogTitle>
+          <DialogTitle>Worktrees</DialogTitle>
         </DialogHeader>
 
-        <div className="flex flex-col gap-3 pt-1">
-          <div className="border border-border rounded-md overflow-hidden">
-            {trees.length === 0 && <div className="px-3 py-3 text-[12px] text-muted-foreground">No worktrees.</div>}
+        {isLoading ? (
+          <Wait label="Loading worktrees…" />
+        ) : trees.length === 0 ? (
+          <EmptyState icon={FolderOpen} label="No worktrees" />
+        ) : (
+          <div className="rounded-lg bg-toolbar border border-line divide-y divide-line-subtle">
             {trees.map((t) => (
-              <div key={t.path} className="flex items-center gap-2 px-3 py-2 border-b border-border/50 last:border-0">
-                <FolderOpen className="size-3.5 text-muted-foreground shrink-0" />
+              <div key={t.path} className="min-h-[40px] px-3 py-2 flex items-center gap-2">
+                <Icon icon={FolderOpen} size={16} className="text-fg-tertiary" />
                 <div className="flex-1 min-w-0">
-                  <div className="text-[12px] font-mono truncate">{t.path}{t.isMain && <span className="ml-2 text-[10px] text-primary">(main)</span>}</div>
-                  <div className="text-[10.5px] text-muted-foreground">
-                    {t.branch ? `branch: ${t.branch}` : `detached @ ${t.hash.slice(0, 8)}`}
-                    {t.isLocked && <span className="ml-2 inline-flex items-center gap-0.5 text-yellow-500"><Lock className="size-2.5" />locked</span>}
-                    {t.isPrunable && <span className="ml-2 text-destructive">prunable</span>}
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="text-[11px] font-medium font-mono text-fg truncate">{t.path}</span>
+                    {t.isMain && <span className="shrink-0 text-[10px] font-medium text-fg-secondary">(main)</span>}
+                  </div>
+                  <div className="mt-0.5 flex items-center gap-2 text-[10px] font-medium text-fg-secondary">
+                    <span className="font-mono truncate">{t.branch ? t.branch : `Detached at ${t.hash.slice(0, 8)}`}</span>
+                    {t.isLocked && (
+                      <span className="inline-flex items-center gap-1 text-warning-text">
+                        <Icon icon={Lock} size={14} />Locked
+                      </span>
+                    )}
+                    {t.isPrunable && <span className="text-danger-text">Prunable</span>}
                   </div>
                 </div>
                 {!t.isMain && (
                   <button
                     onClick={() => remove.mutate({ path: t.path, force: t.isLocked })}
-                    className="text-muted-foreground hover:text-destructive p-1"
-                    title="Remove worktree"
-                  ><Trash2 className="size-3.5" /></button>
+                    className={BARE_DANGER_ICON_BUTTON}
+                    data-tip="Remove"
+                    aria-label="Remove worktree"
+                  >
+                    <Icon icon={Trash2} size={16} />
+                  </button>
                 )}
               </div>
             ))}
           </div>
+        )}
 
-          {!adding && (
-            <div className="flex gap-2">
-              <button
-                onClick={() => setAdding(true)}
-                className="h-8 px-3 rounded-md border border-border text-[12px] hover:bg-muted flex items-center gap-1.5"
-              ><Plus className="size-3.5" />Add worktree</button>
-              <button
-                onClick={() => prune.mutate()}
-                disabled={prune.isPending}
-                className="h-8 px-3 rounded-md border border-border text-[12px] hover:bg-muted disabled:opacity-40"
-              >Prune</button>
-            </div>
-          )}
+        {!adding && (
+          <div className="flex gap-3">
+            <button onClick={() => setAdding(true)} className={BUTTON}>
+              <Icon icon={Plus} size={16} />
+              Add worktree
+            </button>
+            <button onClick={() => prune.mutate()} disabled={prune.isPending} className={BUTTON}>
+              {prune.isPending ? 'Pruning…' : 'Prune'}
+            </button>
+          </div>
+        )}
 
-          {adding && (
-            <div className="border border-border rounded-md p-3 flex flex-col gap-2">
-              <div className="flex items-center gap-2">
-                <input value={path} onChange={(e) => setPath(e.target.value)} placeholder="Path…"
-                  className="h-7 flex-1 bg-background/40 rounded px-2 text-[12px] outline-none border border-border/60" />
-                <button onClick={pickDir} className="h-7 px-2 rounded border border-border text-[11px] hover:bg-muted">Pick…</button>
-              </div>
-              <input value={ref} onChange={(e) => setRef(e.target.value)} placeholder="Ref (branch / commit)"
-                className="h-7 bg-background/40 rounded px-2 text-[12px] outline-none border border-border/60" />
-              <input value={newBranch} onChange={(e) => setNewBranch(e.target.value)} placeholder="New branch (optional)"
-                className="h-7 bg-background/40 rounded px-2 text-[12px] outline-none border border-border/60" />
-              {error && <p className="text-[11.5px] text-destructive">{error}</p>}
-              <div className="flex gap-2 justify-end">
-                <button onClick={() => { setAdding(false); setError(null) }} className="h-7 px-3 text-[11.5px] text-muted-foreground hover:bg-muted rounded">Cancel</button>
-                <button onClick={handleAdd} disabled={!path || !ref || add.isPending}
-                  className="h-7 px-3 rounded bg-primary text-primary-foreground text-[11.5px] disabled:opacity-40">
-                  {add.isPending ? 'Adding…' : 'Add'}
-                </button>
-              </div>
+        {adding && (
+          <div className="rounded-lg bg-toolbar border border-line p-3 flex flex-col gap-3">
+            <div className="flex items-center gap-3">
+              <input value={path} onChange={(e) => setPath(e.target.value)} placeholder="Path" aria-label="Path"
+                className={`${TEXT_FIELD} flex-1 min-w-0 font-mono`} />
+              <button onClick={pickDir} className={BUTTON}>
+                <Icon icon={FolderOpen} size={16} />
+                Browse
+              </button>
             </div>
-          )}
-        </div>
+            <input value={ref} onChange={(e) => setRef(e.target.value)} placeholder="Ref (branch or commit)" aria-label="Ref"
+              className={`${TEXT_FIELD} font-mono`} />
+            <input value={newBranch} onChange={(e) => setNewBranch(e.target.value)} placeholder="New branch (optional)" aria-label="New branch"
+              className={`${TEXT_FIELD} font-mono`} />
+            {error && <MessageBox kind="error" title="Couldn't add worktree" detail={error} />}
+            <div className="flex gap-3 justify-end">
+              <button onClick={() => { setAdding(false); setError(null) }} className={BUTTON}>Cancel</button>
+              <button onClick={handleAdd} disabled={!path || !ref || add.isPending} className={ACCENT_BUTTON}>
+                {add.isPending ? 'Adding…' : 'Add worktree'}
+              </button>
+            </div>
+          </div>
+        )}
 
         <DialogFooter>
-          <button onClick={() => onOpenChange(false)} className="h-8 px-4 rounded-md text-[12px] text-muted-foreground hover:bg-muted">Close</button>
+          <button onClick={() => onOpenChange(false)} className={BUTTON}>Close</button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

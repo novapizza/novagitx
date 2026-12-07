@@ -1,20 +1,25 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Search, GitBranch, GitCommit, Tag, FileText, ArrowRight, Cloud,
-  ArrowDownToLine, ArrowUpFromLine, RotateCw, GitMerge, FolderOpen, Settings2, Loader2,
+  Search, GitBranch, GitCommit, Tag, FileText, Cloud,
+  ArrowDownToLine, ArrowUpFromLine, RotateCw, GitMerge, FolderOpen, Settings, LoaderCircle,
 } from 'lucide-react'
 import type { RefGroups, GitRevision } from '@/types/git'
 import { useTrackedFiles, useCommitSearch } from '@/hooks/useRepo'
 import { formatCombo } from '@/lib/keys'
+import { useShortcutStore } from '@/store/shortcutStore'
+import { Icon, type IconComponent } from '@/components/nova/Icon'
+import { TEXT_FIELD } from '@/components/nova/button-classes'
 
 export type PaletteAction = 'pull' | 'push' | 'fetch' | 'new-branch' | 'merge' | 'open-repo' | 'settings'
 
 type Item = {
   key: string
-  icon: typeof Search
+  icon: IconComponent
   label: string
   sublabel?: string
   hint: string
+  /** The hint is a hash: system mono. */
+  mono?: boolean
   run: () => void
   idx?: number
 }
@@ -36,16 +41,16 @@ interface CommandPaletteProps {
 // Per-group caps so one source can't crowd the others out of view.
 const CAP = { branches: 8, remotes: 6, tags: 6, commits: 12, files: 12 }
 
-// Hints are stored as platform-neutral combos and rendered via formatCombo(),
-// which resolves ⌘/⇧ on macOS and Ctrl/Shift on Windows/Linux.
-const ACTIONS: { id: PaletteAction; icon: typeof Search; label: string; hint: string }[] = [
-  { id: 'pull',       icon: ArrowDownToLine, label: 'Pull from remote',  hint: 'Mod+Shift+P' },
-  { id: 'push',       icon: ArrowUpFromLine, label: 'Push to remote',    hint: 'Mod+Shift+U' },
-  { id: 'fetch',      icon: RotateCw,        label: 'Fetch from remote', hint: 'Mod+Shift+F' },
-  { id: 'new-branch', icon: GitBranch,       label: 'New branch…',       hint: 'Mod+Shift+B' },
-  { id: 'merge',      icon: GitMerge,        label: 'Merge a branch…',   hint: 'Mod+Shift+M' },
-  { id: 'open-repo',  icon: FolderOpen,      label: 'Open repository…',  hint: 'Mod+O'  },
-  { id: 'settings',   icon: Settings2,       label: 'Settings…',         hint: 'Mod+,'  },
+// Each action shows its key from the shortcut store (the user's own binding),
+// rendered by formatCombo(): ⇧⌘P on macOS, Ctrl + Shift + P elsewhere.
+const ACTIONS: { id: PaletteAction; icon: IconComponent; label: string; shortcut: string }[] = [
+  { id: 'pull',       icon: ArrowDownToLine, label: 'Pull from remote…',  shortcut: 'remote.pull' },
+  { id: 'push',       icon: ArrowUpFromLine, label: 'Push to remote…',    shortcut: 'remote.push' },
+  { id: 'fetch',      icon: RotateCw,        label: 'Fetch from remote',  shortcut: 'remote.fetch' },
+  { id: 'new-branch', icon: GitBranch,       label: 'New branch…',        shortcut: 'branch.create' },
+  { id: 'merge',      icon: GitMerge,        label: 'Merge a branch…',    shortcut: 'branch.merge' },
+  { id: 'open-repo',  icon: FolderOpen,      label: 'Open repository…',   shortcut: 'repo.open' },
+  { id: 'settings',   icon: Settings,        label: 'Settings',           shortcut: 'repo.settings' },
 ]
 
 function basename(path: string): string {
@@ -61,6 +66,8 @@ export function CommandPalette({
   const [debouncedQ, setDebouncedQ] = useState('')
   const [active, setActive] = useState(0)
   const listRef = useRef<HTMLDivElement>(null)
+  const bindings = useShortcutStore((s) => s.bindings)
+  const defs = useShortcutStore((s) => s.defs)
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([])
 
   // Tracked files (loaded while open) + full-history commit search (debounced).
@@ -95,7 +102,7 @@ export function CommandPalette({
         key: `branch:${b.completeName}`,
         icon: GitBranch,
         label: b.name,
-        hint: b.isHead ? 'current' : 'checkout',
+        hint: b.isHead ? 'Current' : 'Check out',
         run: () => { onCheckout(b.name); close() },
       }))
     if (branches.length) groups.push({ name: 'Branches', items: branches })
@@ -111,7 +118,7 @@ export function CommandPalette({
             key: `remote:${r.completeName}`,
             icon: Cloud,
             label: name,
-            hint: 'checkout',
+            hint: 'Check out',
             run: () => { onCheckoutRemote(name); close() },
           }
         })
@@ -125,6 +132,7 @@ export function CommandPalette({
           icon: Tag,
           label: t.name,
           hint: t.commitId.slice(0, 8),
+          mono: true,
           run: () => { onSelectRef(t.commitId); close() },
         }))
       if (tags.length) groups.push({ name: 'Tags', items: tags })
@@ -149,6 +157,7 @@ export function CommandPalette({
         label: c.subject,
         sublabel: c.author,
         hint: c.objectId.slice(0, 8),
+        mono: true,
         run: () => { onSelectCommit(c); close() },
       })
       if (commitItems.length >= CAP.commits) break
@@ -171,7 +180,7 @@ export function CommandPalette({
           icon: FileText,
           label: basename(f),
           sublabel: f,
-          hint: 'open',
+          hint: 'Open',
           run: () => { onOpenFile(f); close() },
         }))
       if (fileItems.length) groups.push({ name: 'Files', items: fileItems })
@@ -184,13 +193,13 @@ export function CommandPalette({
         key: `action:${a.id}`,
         icon: a.icon,
         label: a.label,
-        hint: formatCombo(a.hint),
+        hint: formatCombo(bindings[a.shortcut] ?? defs[a.shortcut]?.defaultCombo ?? ''),
         run: () => { onRunAction(a.id); close() },
       }))
     if (actions.length) groups.push({ name: 'Actions', items: actions })
 
     return groups
-  }, [ql, refs, commits, searchedCommits, files, onCheckout, onCheckoutRemote, onSelectCommit, onSelectRef, onOpenFile, onRunAction, onClose])
+  }, [ql, refs, commits, searchedCommits, files, onCheckout, onCheckoutRemote, onSelectCommit, onSelectRef, onOpenFile, onRunAction, onClose, bindings, defs])
 
   // Flatten in display order and stamp each item with its global index for nav.
   const flat = useMemo(() => {
@@ -226,35 +235,34 @@ export function CommandPalette({
     }
   }
 
+  // Nova's dialog box over the scrim, nearer the top so results grow down;
+  // its rows are menu rows (Nova › Callouts and menus).
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-start justify-center pt-[12vh] bg-black/40 backdrop-blur-sm animate-fade-in"
-      onClick={onClose}
-    >
+    <div className="fixed inset-0 z-[60] flex items-start justify-center pt-[12vh] bg-scrim" onClick={onClose}>
       <div
+        role="dialog"
+        aria-label="Search"
         onClick={(e) => e.stopPropagation()}
         onKeyDown={onKeyDown}
-        className="w-[min(640px,92vw)] mac-window flex flex-col max-h-[60vh]"
+        className="w-[min(640px,calc(100vw-32px))] max-h-[60vh] flex flex-col gap-3 p-3 rounded-lg bg-elevated border border-line"
       >
-        <div className="flex items-center gap-2 px-3 h-12 border-b border-border">
-          <Search className="size-4 text-muted-foreground shrink-0" />
+        <div className="relative shrink-0">
+          <Icon icon={Search} size={16} className="absolute left-[7px] top-1/2 -translate-y-1/2 text-fg-tertiary pointer-events-none" />
           <input
             autoFocus
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Search commits, branches, tags, files & actions…"
-            className="flex-1 bg-transparent outline-none text-[14px] placeholder:text-muted-foreground"
+            placeholder="Search commits, branches, tags, files and actions"
+            aria-label="Search"
+            className={`${TEXT_FIELD} w-full pl-[30px] ${loading ? 'pr-8' : ''}`}
           />
-          {loading && <Loader2 className="size-3.5 text-muted-foreground animate-spin shrink-0" />}
-          <kbd className="px-1.5 py-0.5 rounded bg-muted border border-border text-[10.5px] font-mono shrink-0">esc</kbd>
+          {loading && <Icon icon={LoaderCircle} size={16} className="absolute right-2 top-1/2 -translate-y-1/2 text-fg-secondary animate-spin" />}
         </div>
 
-        <div ref={listRef} className="flex-1 overflow-y-auto scrollbar-mac py-1.5">
+        <div ref={listRef} className="flex-1 min-h-0 overflow-y-auto">
           {groups.map((g) => (
-            <div key={g.name} className="mb-1">
-              <div className="px-3 py-1 text-[10.5px] uppercase tracking-wider text-muted-foreground font-semibold">
-                {g.name}
-              </div>
+            <div key={g.name} className="mb-2 last:mb-0">
+              <div className="h-7 px-2.5 flex items-center text-xs font-medium text-fg-tertiary">{g.name}</div>
               {g.items.map((it) => {
                 const isActive = it.idx === safeActive
                 return (
@@ -263,37 +271,25 @@ export function CommandPalette({
                     ref={(el) => { itemRefs.current[it.idx!] = el }}
                     onClick={it.run}
                     onMouseMove={() => setActive(it.idx!)}
-                    className={`w-full flex items-center gap-2.5 px-3 py-1.5 text-left text-[12.5px] transition-colors ${
-                      isActive ? 'bg-primary text-primary-foreground' : ''
+                    className={`w-full h-7 px-2.5 flex items-center gap-2 rounded-md text-left text-xs font-medium ${
+                      isActive ? 'bg-elevated-hover text-fg' : 'text-fg-secondary'
                     }`}
                   >
-                    <it.icon className={`size-3.5 shrink-0 ${isActive ? 'text-primary-foreground' : 'text-muted-foreground'}`} />
+                    <Icon icon={it.icon} size={16} />
                     <span className="truncate">{it.label}</span>
-                    {it.sublabel && (
-                      <span className={`truncate text-[11px] ${isActive ? 'text-primary-foreground/70' : 'text-muted-foreground/70'}`}>
-                        {it.sublabel}
-                      </span>
-                    )}
-                    <span className={`ml-auto shrink-0 text-[10.5px] font-mono ${isActive ? 'text-primary-foreground/80' : 'text-muted-foreground'}`}>
-                      {it.hint}
-                    </span>
-                    <ArrowRight className={`size-3 shrink-0 ${isActive ? 'opacity-100' : 'opacity-0'}`} />
+                    {it.sublabel && <span className="truncate text-[11px] text-fg-tertiary">{it.sublabel}</span>}
+                    <span className={`ml-auto shrink-0 text-[11px] font-medium text-fg-tertiary tabular-nums ${it.mono ? 'font-mono' : ''}`}>{it.hint}</span>
                   </button>
                 )
               })}
             </div>
           ))}
           {flat.length === 0 && (
-            <div className="px-4 py-8 text-center text-[12.5px] text-muted-foreground">
+            <div className="py-6 flex items-center justify-center gap-2 text-xs font-medium text-fg-secondary">
+              {loading && <Icon icon={LoaderCircle} size={16} className="animate-spin" />}
               {loading ? 'Searching…' : ql ? 'No results' : 'Type to search'}
             </div>
           )}
-        </div>
-
-        <div className="flex items-center gap-3 px-3 h-8 border-t border-border text-[10.5px] text-muted-foreground">
-          <span><kbd className="px-1 py-px rounded bg-muted border border-border font-mono">↑↓</kbd> navigate</span>
-          <span><kbd className="px-1 py-px rounded bg-muted border border-border font-mono">↵</kbd> select</span>
-          <span className="ml-auto">NovaGitX</span>
         </div>
       </div>
     </div>

@@ -64,11 +64,16 @@ Types are defined in **two places** and must stay in sync:
 
 ### UI conventions
 
-- **`src/renderer/components/ui/`** — shadcn/ui primitives (Radix-based). Do not modify these; treat as a library.
-- **`src/renderer/components/git/`** — custom git-specific components. New features go here.
-- Tailwind only. CSS variables for theming are in `src/renderer/index.css`. Custom colors (`window`, `titlebar`, `graph-*`, `diff-add`, `diff-del`) are defined in `tailwind.config.ts`.
+The app follows the shared Nova look: `~/Documents/SaaS/Nova/STYLEGUIDE.md`, with NovaGitX's own screens, words, extra colours and differences in `design/STYLEGUIDE.md`. Read both before changing UI.
+
+- **Colours: roles only.** `src/renderer/index.css` holds every role (dark in `:root`, light in `html.light`); `tailwind.config.ts` maps them (`bg-toolbar`, `text-fg-secondary`, `border-line`, `bg-accent`, `lane-*`, `diff-*`). No raw colours, no opacity modifiers (`/50`), no shadows, no transitions or animations outside Nova's motion list. The main process's window colours live in `src/main/themeChrome.ts`; run `node scripts/check-theme-chrome.mjs` after changing either.
+- **`src/renderer/components/nova/`**: the shared parts: `button-classes.ts` (every button and text field), `Icon` (every icon, Lucide, 14/16/20/24px), `Segmented`, `SettingsRows` (Group, Row, Select, Toggle), `Feedback` (MessageBox, Wait, EmptyState), `Avatar`, `OnStrip`, `Toast`, `TooltipLayer`, `BottomBar`. Lumia's originals are in `~/Documents/SaaS/Nova/Lumia/lumia-app/src/components/`.
+- **`src/renderer/components/ui/`**: shadcn/Radix primitives. The ones in use (dialog, dropdown-menu, context-menu) are restyled to Nova; edit them when the look changes (Jasper, 2026-12-05). Menu items take `icon` and `danger` props.
+- **`src/renderer/components/git/`**: git-specific components. New features go here.
+- **Custom themes:** `src/renderer/lib/theme-colors.ts` (Lumia's) works out every role from the user's picks; `src/renderer/lib/themePicks.ts` saves them and applies them. `scripts/check-theme-chrome.mjs` holds its `DEFAULTS` equal to `index.css`.
+- **Toasts:** `toast(message, { kind, detail })` from `@/lib/toast`. **Tooltips:** `data-tip="Word"` plus `aria-label`, never `title`.
 - Layout constraint: the main panel must fit `h-screen overflow-hidden`. Every scrollable area needs `overflow-y-auto` on the scrolling element and `min-h-0` (or `overflow-hidden`) on all flex/grid ancestors up to the viewport.
-- Scrollbar styling uses the `scrollbar-mac` utility class.
+- Scroll bars are the system's (no `::-webkit-scrollbar` styling).
 
 ### IPC module cache
 
