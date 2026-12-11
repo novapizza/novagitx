@@ -170,6 +170,7 @@ function AppearanceSection() {
   const picks = useThemePicks()
   const showButton = useShowThemeButton()
   const { mode, setMode } = useThemeContext()
+  const interfaceSize = useInterfaceSize()
   return (
     <Group>
       <Row label="Show theme button" description="Switches light and dark in the top bar.">
@@ -208,8 +209,34 @@ function AppearanceSection() {
           </div>
         </Row>
       )}
+      <Row label="Choose interface size" description="Makes text, icons and controls larger.">
+        <div className="flex items-center gap-3">
+          {interfaceSize !== '1' && <ResetButton label="interface size" onClick={() => void window.theme.setInterfaceSize(1)} />}
+          <Segmented<InterfaceSizeKey>
+            value={interfaceSize}
+            onChange={(k) => { if (k !== interfaceSize) void window.theme.setInterfaceSize(Number(k)) }}
+            options={INTERFACE_SIZES.map((k) => ({ key: k, label: `${Math.round(Number(k) * 100)}%` }))}
+          />
+        </div>
+      </Row>
     </Group>
   )
+}
+
+/** Nova › Settings › Interface size: the window's zoom, kept by the main
+ *  process, which also moves it from the View menu and Cmd+Plus / Minus / 0. */
+const INTERFACE_SIZES = ['1', '1.1', '1.25', '1.5'] as const
+type InterfaceSizeKey = (typeof INTERFACE_SIZES)[number]
+
+function useInterfaceSize(): InterfaceSizeKey {
+  const [zoom, setZoom] = useState(1)
+  useEffect(() => {
+    let live = true
+    void window.theme.getInterfaceSize().then((z) => { if (live) setZoom(z) })
+    const off = window.theme.onInterfaceSizeChanged(setZoom)
+    return () => { live = false; off() }
+  }, [])
+  return INTERFACE_SIZES.find((k) => Number(k) === zoom) ?? '1'
 }
 
 /** Back to the default: a framed icon button left of the row's control. */

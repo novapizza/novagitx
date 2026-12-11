@@ -17,6 +17,12 @@ export const THEME_CHROME: Record<ThemeMode, Chrome> = {
  *  buttons fill it, as the traffic lights centre in it on macOS. */
 export const TOP_BAR_CONTENT_H = 52
 
+/** The same height at an interface size (Settings › Appearance): the
+ *  Windows title bar overlay grows with the zoomed page. */
+export function topBarContentHeight(zoom: number): number {
+  return Math.round(TOP_BAR_CONTENT_H * zoom)
+}
+
 /** The user's custom theme (Settings › Appearance) moves these colours; the
  *  renderer works them out from the picks and sends them with the mode. */
 const overrides: Partial<Record<ThemeMode, Chrome>> = {}
@@ -31,6 +37,7 @@ export function applyThemeChrome(win: Electron.BrowserWindow, mode: ThemeMode): 
   const c = overrides[mode] ?? THEME_CHROME[mode]
   win.setBackgroundColor(c.background)
   if (process.platform === 'win32') {
-    win.setTitleBarOverlay?.({ color: c.toolbar, symbolColor: c.symbol, height: TOP_BAR_CONTENT_H })
+    const height = topBarContentHeight(win.webContents.getZoomFactor())
+    win.setTitleBarOverlay?.({ color: c.toolbar, symbolColor: c.symbol, height })
   }
 }

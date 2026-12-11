@@ -8,7 +8,8 @@ import { CHANNELS } from './ipc/channels.js'
 import { GitModule } from './git/GitModule.js'
 import { initAutoUpdater } from './updater.js'
 import { buildAppMenu } from './menu.js'
-import { THEME_CHROME, TOP_BAR_CONTENT_H, applyThemeChrome } from './themeChrome.js'
+import { THEME_CHROME, applyThemeChrome, topBarContentHeight } from './themeChrome.js'
+import { MIN_WINDOW, applyInterfaceSize, getInterfaceSize, onInterfaceSizeChanged, trafficLightPosition } from './interfaceSize.js'
 
 const { app, BrowserWindow, nativeTheme } = electronMain
 const mainDir = fileURLToPath(new URL('.', import.meta.url))
@@ -55,12 +56,15 @@ function createWindow(): void {
   const isWin = process.platform === 'win32'
 
   const chrome = THEME_CHROME[nativeTheme.shouldUseDarkColors ? 'dark' : 'light']
+  // Settings › Appearance › Choose interface size: the window opens at it.
+  const zoom = getInterfaceSize()
   const platformOpts: Electron.BrowserWindowConstructorOptions = isMac
     ? {
         // Nova › Window chrome: traffic lights at (20, 19), centred in the
-        // top bar's 52px above its edge line. Solid window, no vibrancy.
+        // top bar's 52px above its edge line, moved with the interface
+        // size. Solid window, no vibrancy.
         titleBarStyle: 'hiddenInset',
-        trafficLightPosition: { x: 20, y: 19 },
+        trafficLightPosition: trafficLightPosition(zoom),
         backgroundColor: chrome.background,
       }
     : isWin
@@ -69,7 +73,7 @@ function createWindow(): void {
           titleBarOverlay: {
             color: chrome.toolbar,
             symbolColor: chrome.symbol,
-            height: TOP_BAR_CONTENT_H,
+            height: topBarContentHeight(zoom),
           },
           backgroundColor: chrome.background,
         }
@@ -85,8 +89,8 @@ function createWindow(): void {
   mainWindow = new BrowserWindow({
     width: 1400,
     height: 900,
-    minWidth: 800,
-    minHeight: 600,
+    minWidth: MIN_WINDOW.width,
+    minHeight: MIN_WINDOW.height,
     show: false,
     ...(iconPath ? { icon: iconPath } : {}),
     ...platformOpts,
@@ -95,7 +99,15 @@ function createWindow(): void {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false,
+      zoomFactor: zoom,
     },
+  })
+
+  // The size again after every load (a reload starts at the page's own
+  // zoom), plus the minimum size, which needs the display.
+  applyInterfaceSize(mainWindow)
+  mainWindow.webContents.on('did-finish-load', () => {
+    if (mainWindow) applyInterfaceSize(mainWindow)
   })
 
   mainWindow.on('ready-to-show', () => {
@@ -144,6 +156,7 @@ if (!gotLock) {
   app.whenReady().then(async () => {
     registerHandlers()
     buildAppMenu()
+    onInterfaceSizeChanged(() => buildAppMenu())
     createWindow()
     initAutoUpdater()
 
