@@ -112,6 +112,10 @@ export const CHANNELS = {
   THEME_SET:     'app:theme:set',
   THEME_CHANGED: 'app:theme:changed',
 
+  INTERFACE_SIZE_GET:     'app:interface-size:get',
+  INTERFACE_SIZE_SET:     'app:interface-size:set',
+  INTERFACE_SIZE_CHANGED: 'app:interface-size:changed', // main → renderer
+
   // OS integration (main → renderer push)
   REPO_OPENED_FROM_OS: 'app:repo:opened-from-os',
 
