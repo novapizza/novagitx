@@ -1,6 +1,7 @@
 import * as electronMain from 'electron/main'
 import { shell } from 'electron'
 import { checkForUpdatesManually } from './updater.js'
+import { INTERFACE_SIZES, getInterfaceSize, setInterfaceSize, stepInterfaceSize } from './interfaceSize.js'
 
 const { app, Menu } = electronMain
 
@@ -16,6 +17,11 @@ const REPO_URL = 'https://github.com/novapizza/novagitx'
  */
 export function buildAppMenu(): void {
   const isMac = process.platform === 'darwin'
+  // Zoom items grey out where they would change nothing (Nova › Settings ›
+  // Interface size › Keys); index.ts rebuilds the menu on each change.
+  const zoom = getInterfaceSize()
+  const atSmallest = zoom === INTERFACE_SIZES[0]
+  const atLargest = zoom === INTERFACE_SIZES[INTERFACE_SIZES.length - 1]
 
   const checkForUpdatesItem: Electron.MenuItemConstructorOptions = {
     label: 'Check for Updates…',
@@ -61,9 +67,12 @@ export function buildAppMenu(): void {
         { role: 'forceReload' },
         { role: 'toggleDevTools' },
         { type: 'separator' },
-        { role: 'resetZoom' },
-        { role: 'zoomIn' },
-        { role: 'zoomOut' },
+        // The interface size's steps (Settings › Appearance), in place of
+        // Chromium's zoom roles; Cmd+= zooms in too, as with the role.
+        { label: 'Reset Zoom', accelerator: 'CmdOrCtrl+0', enabled: !atSmallest, click: () => setInterfaceSize(1) },
+        { label: 'Zoom In', accelerator: 'CmdOrCtrl+Plus', enabled: !atLargest, click: () => stepInterfaceSize(1) },
+        { label: 'Zoom In', accelerator: 'CmdOrCtrl+=', enabled: !atLargest, click: () => stepInterfaceSize(1), visible: false, acceleratorWorksWhenHidden: true },
+        { label: 'Zoom Out', accelerator: 'CmdOrCtrl+-', enabled: !atSmallest, click: () => stepInterfaceSize(-1) },
         { type: 'separator' },
         { role: 'togglefullscreen' },
       ],

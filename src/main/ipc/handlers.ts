@@ -1,5 +1,6 @@
 import { ipcMain, dialog, nativeTheme, BrowserWindow } from 'electron/main'
 import { applyThemeChrome, setChromeOverride, type Chrome } from '../themeChrome.js'
+import { getInterfaceSize, setInterfaceSize } from '../interfaceSize.js'
 import { shell } from 'electron'
 import { CHANNELS } from './channels.js'
 import { GitModule } from '../git/GitModule.js'
@@ -436,6 +437,11 @@ export function registerHandlers(): void {
     const win = BrowserWindow.fromWebContents(e.sender)
     if (win && source !== 'system') applyThemeChrome(win, source)
   })
+
+  // ── Interface size ────────────────────────────────────────────────────────
+
+  ipcMain.handle(CHANNELS.INTERFACE_SIZE_GET, () => getInterfaceSize())
+  ipcMain.handle(CHANNELS.INTERFACE_SIZE_SET, (_, zoom: number) => setInterfaceSize(zoom))
 
   // ── Worktrees ─────────────────────────────────────────────────────────────
 

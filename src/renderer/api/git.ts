@@ -124,6 +124,9 @@ declare global {
       getTheme: () => Promise<{ shouldUseDarkColors: boolean; themeSource: 'system' | 'light' | 'dark' }>
       setThemeSource: (source: 'system' | 'light' | 'dark', chrome?: { background: string; toolbar: string; symbol: string }) => Promise<void>
       onThemeChanged: (cb: (dark: boolean) => void) => () => void
+      getInterfaceSize: () => Promise<number>
+      setInterfaceSize: (zoom: number) => Promise<void>
+      onInterfaceSizeChanged: (cb: (zoom: number) => void) => () => void
     }
     appOS: {
       platform: NodeJS.Platform

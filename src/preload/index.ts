@@ -15,6 +15,14 @@ const themeApi = {
     ipcRenderer.on(CHANNELS.THEME_CHANGED, listener)
     return () => ipcRenderer.removeListener(CHANNELS.THEME_CHANGED, listener)
   },
+  /** Settings › Appearance › Choose interface size: the window's zoom. */
+  getInterfaceSize: (): Promise<number> => ipcRenderer.invoke(CHANNELS.INTERFACE_SIZE_GET),
+  setInterfaceSize: (zoom: number): Promise<void> => ipcRenderer.invoke(CHANNELS.INTERFACE_SIZE_SET, zoom),
+  onInterfaceSizeChanged: (cb: (zoom: number) => void) => {
+    const listener = (_: Electron.IpcRendererEvent, zoom: number) => cb(zoom)
+    ipcRenderer.on(CHANNELS.INTERFACE_SIZE_CHANGED, listener)
+    return () => ipcRenderer.removeListener(CHANNELS.INTERFACE_SIZE_CHANGED, listener)
+  },
 }
 import type { LogOptions, BlameLine, ReflogEntry, Remote, ConflictFile, UndoableAction, StashEntry, Submodule, CleanEntry, RebaseCommit, RepoInfo, BisectStatus, LfsStatus } from '../main/git/types.js'
 
